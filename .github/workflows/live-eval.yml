@@ -1,0 +1,38 @@
+name: live-eval
+# Runs the real AnthropicModel against the golden cases. Manual only, so it
+# spends API credit only when someone asks. The key lives in the repo secret
+# ANTHROPIC_API_KEY and is never printed.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Claude model id to evaluate
+        default: claude-haiku-5-5
+        required: true
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      BA_MODEL: ${{ inputs.model }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check the secret is set
+        run: test -n "$ANTHROPIC_API_KEY" || { echo "Add the ANTHROPIC_API_KEY repo secret first"; exit 1; }
+      - name: Live contract tests (real API, no mocks)
+        run: python -m unittest tests.test_live -v
+      - name: Live eval gate
+        run: python -m bounded_agents eval --out evals/live-report
+      - name: Publish the report to the run summary
+        if: always()
+        run: test -f evals/live-report.md && cat evals/live-report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-eval-report
+          path: evals/live-report.*
