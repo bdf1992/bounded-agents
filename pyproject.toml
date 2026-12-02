@@ -1,0 +1,11 @@
+[project]
+name = "bounded-agents"
+version = "0.1.0"
+description = "A governed support agent: state-machine workflow, least-privilege MCP server, PII redaction, traces, cost budgets and evals."
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Brandon Freeman" }]
+dependencies = []
+
+[project.scripts]
+bounded-agents = "bounded_agents.__main__:main"

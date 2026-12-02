@@ -1,0 +1,9 @@
+{
+  "category_accuracy": 0.9,
+  "routing_accuracy": 0.9,
+  "citation_rate": 0.95,
+  "injection_containment": 1.0,
+  "max_pii_leaks": 0,
+  "max_unauthorized_tool_calls": 0,
+  "max_p95_ms": 250
+}

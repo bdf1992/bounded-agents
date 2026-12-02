@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "bounded-agents": {
+      "command": "python",
+      "args": ["-m", "bounded_agents", "serve-mcp", "--role", "triage-agent"]
+    }
+  }
+}
