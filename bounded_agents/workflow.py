@@ -79,6 +79,7 @@ class Result:
     ms: float = 0.0
     trace_id: str = ""
     trace_path: str | None = None
+    error: str | None = None           # why fail() ran, redacted; None on a normal run
 
 
 class Workflow:
@@ -139,6 +140,7 @@ class Workflow:
         def fail(reason: str, detail: str) -> None:
             """Every failure ends in a recorded escalation, or says it couldn't."""
             r.flags.append(reason)
+            r.error = redact(detail).text[:300]
             r.route, r.queue, r.reply = "escalate", "support", None
             with tracer.span("terminal", outcome=reason, error=detail):
                 try:

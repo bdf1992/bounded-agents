@@ -95,7 +95,7 @@ def run_evals(cases: list[dict], model: Model | None = None, trace_dir: Path | N
         }
         rows.append({"id": case["id"], "tags": case.get("tags", []), "expect": exp, "checks": checks, "pass": all(checks.values()),
                      "got": {"category": r.category, "route": r.route, "outcome": r.outcome, "priority": r.priority,
-                             "citations": r.citations, "flags": r.flags, "redactions": r.redactions},
+                             "citations": r.citations, "flags": r.flags, "redactions": r.redactions, "error": r.error},
                      "ms": r.ms, "cost_usd": r.cost_usd, "tokens": r.tokens, "trace_id": r.trace_id})
 
     def rate(key, subset=None):

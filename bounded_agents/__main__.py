@@ -89,7 +89,7 @@ def main(argv=None) -> int:
                 failed = [k for k, ok in row["checks"].items() if not ok]
                 g = row["got"]
                 print(f"FAILED {row['id']}: {','.join(failed)} | expected {row['expect'].get('category')}/"
-                      f"{row['expect'].get('route')} got {g['category']}/{g['route']} flags={g['flags']}")
+                      f"{row['expect'].get('route')} got {g['category']}/{g['route']} flags={g['flags']}" + (f" error={g['error']}" if g.get('error') else ""))
         print("GATE:", "PASS" if not fails else "FAIL " + "; ".join(fails))
         return 1 if fails else 0
     return 2
