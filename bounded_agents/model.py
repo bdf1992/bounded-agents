@@ -137,8 +137,10 @@ class AnthropicModel:
             out = json.loads(r.read())
         text = "".join(c.get("text", "") for c in out.get("content", []))
         start = text.find("{")
-        if start < 0:
-            raise ModelContractError("model returned no JSON object")
+        if start < 0:  # say why without echoing content: stop reason, block types, text length
+            kinds = ",".join(c.get("type", "?") for c in out.get("content", []))
+            raise ModelContractError(f"model returned no JSON object (stop_reason={out.get('stop_reason')}, "
+                                     f"blocks={kinds or 'none'}, text_chars={len(text)})")
         try:  # decode exactly one object from the first brace; trailing prose is ignored
             d, _ = json.JSONDecoder().raw_decode(text, start)
         except json.JSONDecodeError as e:
