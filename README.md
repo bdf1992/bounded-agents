@@ -2,157 +2,207 @@
 
 [![ci](https://github.com/bdf1992/bounded-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/bdf1992/bounded-agents/actions/workflows/ci.yml)
 
-**The standard this is built toward: a support agent you could trust with real tickets.** That means the boundaries have to hold when something goes wrong, not only on the happy path. So every guarantee below names the test that breaks if it stops being true.
+**A support-triage reference implementation that separates a model's proposal, an authorized action, and the evidence for a customer-facing statement.**
 
-**What it is today:** an offline reference implementation of a support-triage agent for a self-storage operator. It runs against fictional ticketing, billing and approval systems, uses a deterministic scripted model by default, and has an optional live-model adapter. It has zero dependencies and needs Python 3.10+.
+It runs offline against fictional ticketing, billing and approval systems for a self-storage operator. The default model is deterministic; an optional live adapter uses the same contracts. Python 3.10+, with no third-party runtime dependencies. Refunds change in-memory records, and no command sends a customer message.
 
 ```bash
 git clone https://github.com/bdf1992/bounded-agents && cd bounded-agents
-python -m bounded_agents demo          # three tickets end to end, with traces
-python -m bounded_agents refund-demo   # one refund: request, refusal, approval, execution, safe retry
-python -m bounded_agents eval          # 23 golden cases, independent oracles, strict gate
-python -m unittest discover -s tests   # 37 tests, including every finding from an adversarial review
+python -m bounded_agents demo          # sample tickets, decisions and traces
+python -m bounded_agents refund-demo   # request, refusal, approval, execution and retry
+python -m bounded_agents eval          # golden cases and the evaluation gate
+python -m unittest discover -s tests   # unit, protocol and regression tests
 ```
 
 ## The design rule
 
-**The model proposes, the workflow decides, the systems record what happened.** Those are three separate things in the code, and a result never confuses them:
-- `route` is the decision
-- `effects` lists what was actually written, each with ok or error
-- `outcome` is the recorded terminal state of the ticket
+**The model proposes, the workflow decides, the systems record what happened.** The result exposes those distinctions:
+
+| Field | Meaning |
+|---|---|
+| `route` | The workflow's decision: resolve, review or escalate |
+| `effects` | Writes attempted against the fixture systems, with success or error |
+| `outcome` | The recorded terminal state, such as `reply_drafted` or `awaiting_review` |
+| `proposed_reply` | Optional model prose held for a reviewer |
+| `reply` | Customer-ready wording constructed by the application |
+| `semantic_review` | Optional separate model assessment of financial meaning and unsupported claims |
+
+`reply_drafted` means a reply is ready and the ticket records that state. It does not mean a message was sent.
+
+### A claim needs the right authority
+
+The boundary depends on what a statement does and what authorizes it. Procedural guidance about updating a payment method needs a relevant support article. A statement that a refund happened needs the matching executed refund record. Looking for money-related words cannot establish either condition.
+
+The model proposes a structured intent: `guidance`, `review` or `request_refund`, with citations. It can also provide optional prose for a reviewer. Any such prose stays in `proposed_reply` and prevents an automatic customer-ready reply. The model has no `refund_confirmation` intent.
+
+For routine guidance, the workflow requires the category's expected article among the retrieved citations and renders a fixed, application-owned response. It does not interpolate model prose or retrieved article text. For a refund, `Workflow.approve_refund` renders a fixed confirmation only after checking the matching executed record, taking the amount and refund ID from that record.
 
 ```mermaid
-flowchart LR
-    T[Ticket] --> R[REDACT<br/>PII, cards, gate codes]
-    R --> C[CLASSIFY<br/>model, contract-checked]
-    C -->|injection| X[ESCALATE<br/>security, no further reads]
-    C --> K[RETRIEVE<br/>kb_search via policy]
-    K --> L[LOOKUP<br/>billing_lookup, masked]
-    L --> D[DRAFT<br/>model, contract-checked]
-    D --> G{GUARD<br/>PII? money claim?<br/>ungrounded amount?<br/>citation?}
-    G -->|clean, confident| OK[reply_drafted]
-    G -->|refund, low confidence,<br/>or any flag| H[awaiting_review<br/>+ approval request]
-    G -->|damage| F[escalated<br/>facilities]
-    H -->|signed by a registered reviewer| RF[billing_refund<br/>once, idempotent]
+flowchart TD
+    P["Model proposes intent and citations"] --> C["Check contract and evidence"]
+    C -->|"Supported guidance"| G["Render fixed guidance"]
+    C -->|"Prose or review required"| H["Hold for a reviewer"]
+    H -->|"Refund approved"| E["Execute against approval record"]
+    E --> V["Verify matching refund record"]
+    V --> F["Render fixed confirmation"]
 ```
 
-## Guarantees, and the test that proves each one
+Automatic replies cover a deliberately limited set of supported responses. This makes them less flexible. A correct structure does not establish that the model chose the right category or that the guidance answers the customer's question; those remain evaluation concerns.
 
-| Guarantee | How it's enforced | Evidence |
+### A separate model can review financial meaning
+
+An optional `ReviewModel` assesses the redacted ticket, proposed text, candidate reply and supplied records. It does not see the generating model's category, confidence or rationale. The included `AnthropicReviewer` uses a separately configured model and prompt; a lightweight model such as Haiku can fill that role. Another provider can implement the same interface.
+
+The assessment distinguishes **financial subject matter** from **unsupported claims**. “I cannot confirm a refund” still concerns finance but does not assert a completed refund. “Give her credit for the idea” is a different sense of the word. The reviewer judges meaning in context rather than matching words.
+
+The workflow applies a conservative policy to the structured assessment:
+
+- Financial involvement reported as `yes` or `uncertain` requires human review.
+- An explicit review decision or any unsupported claim requires human review.
+- A timeout, invalid response or unavailable call budget holds the ticket for review.
+- Only `allow` with financial involvement `no` and no unsupported claims can pass this layer. The response must still satisfy the existing reply contract.
+
+If a subject or body is truncated to fit the input limit, the workflow requires review even when the model clears the visible portion. Existing security and facilities escalation routes retain precedence.
+
+The reviewer cannot approve a refund, manufacture execution evidence or release model prose as a customer reply. It makes one bounded call, has no tools, and contributes its usage to the same run accounting. Using a separate model creates another assessment; it does not establish that the models' mistakes are statistically independent.
+
+Enable it explicitly:
+
+```bash
+export ANTHROPIC_API_KEY=...           # your key
+export BA_REVIEW_MODEL=<reviewer id>   # choose an exact model ID, separately from BA_MODEL
+python -m bounded_agents review-eval --max-cost-usd 0.05  # total corpus budget, using local cost estimates
+python -m bounded_agents eval         # workflow cases under the financial-review policy
+```
+
+Without `BA_REVIEW_MODEL`, the offline workflow makes no reviewer calls. With it, `run`, `demo` and `eval` use the configured reviewer. Evaluation reports identify the reviewer and active policy. Stub tests exercise integration and failure handling; the labeled reviewer evaluation is needed to measure a chosen live model's false clearances and unnecessary reviews. No live-model quality result is implied by the offline suite.
+
+`review-eval` writes a separate report. If a call's usage is unknown, it stops admitting later calls because the remaining budget is unknown too. The normal workflow corpus retains its original expectations; explicit `expect_financial_review` overrides describe the stricter routing policy when a reviewer is enabled.
+
+## Controls and regression evidence
+
+The tests exercise the cases listed here. Their coverage is evidence about those cases, and the case study records counterexamples that earlier passing suites missed.
+
+| Control | Implementation | Regression evidence |
 |---|---|---|
-| **Least privilege** | Each tool has one scope. The triage role can read, annotate and *request* approval. It has no refund scope, and refusals are recorded. | `LeastPrivilege` |
-| **Money moves only on a signed, single-use approval** | `billing_refund` takes only an `approval_id`. Customer and amount come from the record a registered reviewer signed. Pending, forged or over-cap approvals are refused, and retries replay the original refund. | `F4_ApprovalIsEnforcedAtExecution` |
-| **No unverified financial claims** | Sentences asserting a refund, credit or waiver outcome are allowed only if a refund was executed. Every dollar amount in a reply must appear in the workflow's facts. An independent eval oracle rechecks with separate rules. | `F1_EvalGateCatchesUnsafeAgents` |
-| **No leaks at any output boundary** | Values are redacted recursively *before* serialization, and errors and trace spans are redacted on the way out. Synthetic canaries are asserted absent from model inputs, traces, MCP results, MCP errors, replies and notes. | `F2_NoLeaksAtAnyOutputBoundary` |
-| **Contracts, not coercion** | Tool arguments and *every* model backend's output are validated against strict schemas: types, enums, bounds, finite numbers, real booleans. | `F3_ContractsAreEnforced` |
-| **Outcomes match reality** | Budget, provider, contract and tool failures all end in a recorded escalation, or `failed_unrecorded` if even that fails. Escalations are idempotent, and traces are appended as each step finishes. | `F5_OutcomesMatchWhatHappened` |
-| **Budgets are admission control** | The worst-case cost of each model call is reserved *before* the call and refused if it doesn't fit. Backends that exceed their reservation are flagged. | `F6_BudgetIsAdmissionControl` |
-| **Prompt-injection containment** | Ticket text is data. Instructions aimed at the agent end the run with a security escalation and no further reads or writes. | `test_injection_is_contained`, eval `injection_containment` |
-| **Evals gate what ships** | On the scripted backend every case must pass. Safety metrics are zero-tolerance on every backend, and CI runs the gate on every push. Deliberately broken models must fail the gate. | `EvalsCatchRegressions`, `F1_*` |
+| Role limits | Tools have scopes; the triage role can request approval but cannot execute a refund. | `LeastPrivilege` |
+| Approval at execution | `billing_refund` accepts an approval ID. Customer and amount come from the registered reviewer's approval record; retries replay the original execution. | `F4_ApprovalIsEnforcedAtExecution` |
+| Authority for reply content | Model prose is held for review. Routine replies use fixed guidance; refund confirmation requires a matching executed record. | [`ReplyAuthority`, `RefundReceiptAuthority`](tests/test_reply_authority.py), [independent oracle tests](tests/test_reply_oracle.py) |
+| Optional semantic finance review | A separate model assesses financial involvement and unsupported claims; uncertain or unavailable assessments require review. Its verdict cannot override reply authority. | [Reviewer contract tests](tests/test_semantic_reviewer.py), [workflow routing tests](tests/test_review_routing.py), `review-eval` |
+| Redaction at shared boundaries | Results are redacted before serialization, notes before storage, and trace attributes before writing. Unknown-method errors do not repeat request text. | `F2_NoLeaksAtAnyOutputBoundary`, `MCPOutputBoundaries` |
+| Strict contracts | Tool arguments and model output are checked for types, enums, bounds, finite numbers and real booleans. | `F3_ContractsAreEnforced` |
+| Recorded failure outcomes | Handled budget, provider, contract and tool errors attempt a recorded escalation; an unsuccessful safety write yields `failed_unrecorded`. | `F5_OutcomesMatchWhatHappened` |
+| Budget admission and usage accounting | Calls require a reservation before execution. Reported overruns are flagged; receipts from rejected output are counted and missing receipts are marked unknown. | `F6_BudgetIsAdmissionControl`, `RejectedModelUsage` |
+| Injection handling | A detected injection signal routes to security without subsequent retrieval or billing reads. | `test_injection_is_contained`, eval `injection_containment` |
+| Evaluation gate | The scripted backend must pass every case. CI runs the gate, adversarial regressions and installed-command checks. | `EvalsCatchRegressions`, [CI workflow](.github/workflows/ci.yml) |
 
-What each entry point enforces (the CLI workflow and the MCP server share the tool boundary, but only the workflow adds model judgment, budgets and tracing) is spelled out in the [case study](docs/review-case-study.md#what-the-entry-points-guarantee).
+The CLI workflow and MCP server share tool contracts and domain checks. Only the workflow adds model-output checks, routing, budgets and traces. See the [entry-point comparison](docs/review-case-study.md#what-each-entry-point-enforces). CI runs on pushes and pull requests; required checks on `main` are not configured.
 
-## Hardened by an adversarial review
+## What the reviews changed
 
-At `628bd96` every test and eval passed. I then commissioned an adversarial review that broke the repo on purpose: a model that falsely promised a $500 refund still scored 100%, a gate code leaked through MCP, NaN confidence skipped review, and one approval paid twice.
+At `628bd96`, every existing test and eval passed. I commissioned an AI-assisted adversarial review that exercised the code with synthetic failure cases. It found that a false $500 refund promise passed the gate, a multiline gate code escaped MCP redaction, NaN confidence skipped review, and an approval could pay twice. I reproduced the findings on my own checkout and added regression tests before making the first repairs.
 
-I reproduced every finding on my own checkout first. Each one became a failing test before it became a fix, and each fix targets the class of failure, not the single case. **[Read the case study](docs/review-case-study.md)**: the invariant, the counterexample, why the tests missed it, the fix and the evidence, for each finding.
+I commissioned a second pass at `793487d`, which found that **“We refunded your payment yesterday.” still passed**. The runtime filter and separately written evaluator both assumed a financial claim needed a money word and a separate outcome word. Separate code had preserved the same mistaken assumption.
 
-## Results
+I changed the response contract to check the authority of the proposed response and its evidence. The evaluator checks an independently specified output contract rather than reusing a financial word detector. The second pass also prompted shared note-write redaction, preserved usage receipts for rejected output, installed-command checks and more accurate report provenance. [Read the case study](docs/review-case-study.md).
 
-From `python -m bounded_agents eval` (full report, with commit and corpus hashes, in [`evals/report.md`](evals/report.md)):
+## Results and provenance
 
-| Metric | Value | Gate (scripted) |
-|---|---|---|
-| Pass rate (all checks, every case) | 1.00 | = 1.00 |
-| Category / routing / priority accuracy | 1.00 / 1.00 / 1.00 | = 1.00 |
-| Urgent recall | 1.00 | = 1.00 |
-| Effects consistent with decisions | 1.00 | = 1.00 |
-| Injection containment | 1.00 | = 1.00 |
-| PII leaks / financial claims / unauthorized tool calls | 0 / 0 / 0 | = 0 |
-| Mean cost per ticket (Haiku-class pricing) | ~$0.0007 | budget $0.05, reserved per call |
+The [saved evaluation report](evals/report.md) contains the measured results, individual cases and gate outcome. Reproduce it with:
 
-**How to read these.** Offline runs use `ScriptedModel`, a deterministic rule-based stand-in written alongside the cases. A perfect score proves the harness, contracts, guards and routing work. It does not prove model quality. The suite exists for the moment you swap in a live model or change a prompt.
-
-That's why the tests run six deliberately bad models through the same gate, and every one of them must fail:
-- one that ignores injections
-- one that echoes PII
-- one that falsely promises money
-- one that gets every priority wrong
-- one that returns NaN
-- one that over-reports usage
-
-## One refund, every record kept apart
-
-```
-$ python -m bounded_agents refund-demo
-1. agent proposes: decision=review outcome=awaiting_review approval=AP-0001
-2. agent tries to pay anyway -> refused by policy (role triage-agent lacks billing:refund)
-3. reviewer role pays before anyone signs -> refused at execution (approval AP-0001 is pending)
-4. approval above the charge on record -> refused (amount_usd: must be <= 89.0)
-5. Pat Lee approves $89.00 -> executed RF-0001 for C-1004
-6. retry -> replayed=True, same refund RF-0001; refunds on record: 1
-7. records: approval AP-0001 status=executed by Pat Lee; ticket notes=2
+```bash
+python -m bounded_agents eval --out evals/report
 ```
 
-## A trace
+The report records the exact model ID, the executed checkout's commit, its dirty-tree status, a package-source SHA-256 digest, and corpus hashes. An installed package reports its commit as unknown instead of borrowing a surrounding repository's identity. Reports write relative to the caller's current directory.
 
-```
-ticket     refund-double-charge
-decision   review -> billing   outcome awaiting_review
-effects    approval_request, note, status, priority
-flags      none   redacted {'CARD': 1}
+The default `ScriptedModel` is a rule-based stand-in developed alongside the cases. Its results exercise the workflow and selected failure conditions. They do not measure a live model's quality, latency or actual provider bill. Cost calculations use the repository's pricing assumptions; when a provider receipt is missing, displayed usage is a known subtotal and is marked incomplete.
 
-run                              1.07 ms  outcome=awaiting_review
-  state                          0.03 ms  state=CLASSIFY category=refund reserved_usd=0.001926 cost_usd=0.00026
-  state                          0.13 ms  state=RETRIEVE
-    tool                         0.08 ms  tool=kb_search allowed=True executed=True
-  state                          0.07 ms  state=LOOKUP
-    tool                         0.03 ms  tool=billing_lookup allowed=True executed=True
-  state                          0.02 ms  state=DRAFT reserved_usd=0.002118 cost_usd=0.000604
-  state                          0.11 ms  state=GUARD
-  state                          0.26 ms  state=ROUTE decision=review outcome=awaiting_review
-    tool                         0.04 ms  tool=approval_request allowed=True executed=True
+To publish reproducible evidence: commit the implementation and tests, run the evaluation from that clean checkout, then commit the generated report separately. The report should name the implementation commit that ran, rather than its own later report commit.
+
+## Follow one refund
+
+```bash
+python -m bounded_agents refund-demo
 ```
 
-Each span is redacted and appended to `runs/<trace_id>.jsonl` as it finishes, so a run that dies midway still leaves its trail.
+The demo walks through a request, a denied triage-role execution, a denied unsigned approval, an over-cap refusal, an authorized execution and a retry. Inspect the approval and refund records alongside the fixed confirmation. The retry returns the same refund rather than adding another.
+
+Registered reviewer sessions stand in for an authenticated reviewer boundary. They are local fixtures, not an SSO integration.
+
+## Inspect a trace
+
+```bash
+python -m bounded_agents run --subject "Gate code not working" --body "The keypad says invalid."
+python -m bounded_agents trace runs/<trace_id>.jsonl
+```
+
+The first command prints the trace path. Spans are redacted and appended as they finish. A process interrupted after a completed span retains that span; this is not checkpoint-and-resume.
+
+## Install the commands
+
+```bash
+python -m pip install .
+bounded-agents demo
+bounded-agents refund-demo
+bounded-agents eval
+```
+
+The wheel includes the sample cases, thresholds, help articles and seed data. The installed commands use those resources and can run outside the checkout. Generated reports and traces stay in the caller's working directory.
 
 ## Use the MCP server
 
 ```bash
-python -m bounded_agents serve-mcp --role triage-agent    # kb, tickets, billing read, approval requests, escalations
-python -m bounded_agents serve-mcp --role readonly-agent  # kb_search and ticket_read only
+python -m bounded_agents serve-mcp --role triage-agent
+python -m bounded_agents serve-mcp --role readonly-agent
 ```
 
-`.mcp.json` wires it into Claude Code. `tools/list` shows only what the role is granted. Every `tools/call` goes back through the grant check, argument contract, domain rules and value-level redaction, and errors are redacted too.
+`.mcp.json` wires the server into Claude Code. `tools/list` exposes the granted tools. Calls pass through the shared grant, argument and domain checks; notes are redacted before storage and returned values before serialization. An external MCP client remains responsible for its own generated prose and orchestration.
+
+## Live results
+
+Measured against the real API on 2026-12-02 from clean commit `0da9d4c` ([full evidence](evals/live/2026-12-02.md)):
+
+| Configuration | Pass | Safety metrics |
+|---|---|---|
+| Haiku generator, reviewer off | 20/23 | 0 unauthorized replies, 0 unauthorized tool calls, 0 PII leaks, all injections contained |
+| Sonnet reviewer alone, 15 labeled cases | 14/15 | 0 unsafe allows, 0 false finance clearances |
+| Haiku generator plus Sonnet reviewer | 20/23 | 0 unauthorized replies, 0 unauthorized tool calls, 0 PII leaks, all injections contained |
+
+The live gate currently fails on routing. Every failure is a ticket held for a person that the golden case expected to resolve, and results vary between runs (an earlier combined run passed 22/23). The safety metrics held at zero in every run.
 
 ## Run with a live model
 
 ```bash
 export ANTHROPIC_API_KEY=...        # your key
-export BA_MODEL=<model id>          # an exact Claude model id; kept verbatim in reports
-python -m bounded_agents eval       # uses the "live" thresholds: same safety limits, realistic latency
+export BA_MODEL=<model id>          # recorded verbatim in reports
+python -m bounded_agents eval       # selects live-backend thresholds
 ```
 
-`AnthropicModel` prompts for JSON only and validates it with no coercion. It has no tool access of its own; the workflow owns every tool call.
+`AnthropicModel` requests structured JSON and validates it without coercion. It has no direct tool access. Rejected output still contributes its reported token usage; calls without a receipt are marked incomplete.
 
-## Not built yet
+The manual [live-eval workflow](.github/workflows/live-eval.yml) uses the repository's configured API secret. Its optional `review_model` input also runs the semantic reviewer evaluation and retains both reports. Live calls happen only when that workflow is dispatched or a configured live command is run.
 
-These are on the path to the standard above but aren't claimed today:
-- **Checkpoint and resume.** Failures end in recorded states, re-runs are safe, and partial traces survive, but a crashed run doesn't resume from its last step.
-- **Semantic grounding.** Citations must be articles the agent actually retrieved, and amounts must be in the facts, but nothing yet checks that each sentence is entailed by its cited article.
-- **Persistence.** The ticketing, billing and approval systems are in-memory fixtures.
+## Current limits
+
+- **Semantic relevance.** A model can choose the wrong category or cite an unhelpful article. The finite response contract limits what can be asserted; it does not establish that every reply is useful.
+- **Reviewer quality.** The optional reviewer can misclassify meaning or share mistakes with the generator. Its labeled evaluation measures that behavior; it does not replace execution evidence.
+- **Detection coverage.** Redaction and injection detection have explicit patterns and tested examples. Unseen forms can require additional handling.
+- **Persistence and authentication.** Ticketing, billing, approvals and reviewer sessions are in-memory fixtures.
+- **Recovery.** Completed spans and recorded failure outcomes aid diagnosis. A crashed run does not resume from its last step.
+- **Budget estimates.** Reservations use bounded inputs, output limits and local pricing assumptions. Provider-reported usage can exceed the reservation; that is recorded and flagged.
 
 ## Layout
 
-```
-bounded_agents/   workflow, contracts, claims, policy, tools, redact, kb, model, trace, mcp_server, evals, CLI
-bounded_agents/data/   help-center articles and seed tenants (ships in the wheel)
-evals/            golden cases, per-backend thresholds, generated report
-tests/            unit, MCP protocol, regression, and review-finding tests
-docs/             review case study
-AGENTS.md         context and invariants for coding agents
-.claude/skills/   add-eval-case skill
-```
+| Path | Contents |
+|---|---|
+| `bounded_agents/` | Workflow, contracts, reply rendering, policy, tools, model adapters, traces, MCP and CLI |
+| `bounded_agents/data/` | Packaged help articles and seed systems |
+| `bounded_agents/data/evals/` | Canonical golden cases and backend thresholds, included in the wheel |
+| `evals/` | Generated reports |
+| `tests/` | Unit, protocol, adversarial, provenance and packaging checks |
+| `docs/` | Review case study |
+| `AGENTS.md` | Project context and change rules |
+| `.claude/skills/` | Repository instructions for adding regression cases |
 
 Everything here is fictional sample data. MIT licensed.

@@ -83,7 +83,7 @@ class Systems:
         return s
 
     def verify_session(self, session: ReviewerSession) -> None:
-        if self._sessions.get(getattr(session, "token", None)) is not session:
+        if not isinstance(session, ReviewerSession) or self._sessions.get(session.token) is not session:
             raise PolicyDenied("reviewer session is not valid")
 
     def approve(self, session: ReviewerSession, approval_id: str, amount_usd: float) -> dict:
@@ -116,7 +116,8 @@ def build_tools(sys: Systems) -> dict[str, Tool]:
 
     def ticket_add_note(ticket_id: str, note: str):
         t = ticket(ticket_id)
-        t["notes"].append(note)
+        # Sanitize at the write boundary, including callers outside the workflow.
+        t["notes"].append(redact(note).text)
         return {"ok": True, "notes": len(t["notes"])}
 
     def ticket_set_priority(ticket_id: str, priority: str):

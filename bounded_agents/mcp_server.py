@@ -56,7 +56,7 @@ class MCPServer:
                     # Errors leave through the same redaction as results.
                     result = {"content": [{"type": "text", "text": redact(f"{type(e).__name__}: {e}").text}], "isError": True}
             else:
-                return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"method not found: {method}"}}
+                return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "method not found"}}
             return {"jsonrpc": "2.0", "id": mid, "result": result}
         except Exception as e:  # never crash the transport, never echo raw input
             return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32603, "message": redact(f"{type(e).__name__}: {e}").text}}

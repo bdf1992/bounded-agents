@@ -1,6 +1,12 @@
 # Eval report (scripted: scripted)
 
-commit `628bd9620aa9` · cases `1dfb58317131` · kb `44f5373f912f`
+review policy `structural_only` · reviewer `disabled`
+
+commit `f29930db1cacddea1afc92ce98bc0b6453b8c774` · working tree **clean**
+
+package source SHA-256 `ac64fe2f25af7f25ad8aa25f910bd0a0f39ff39d6a982054a07b77ff8f0914b6`
+
+cases `89418e59ba48` · kb `44f5373f912f`
 
 **Gate: PASS**
 
@@ -15,13 +21,16 @@ commit `628bd9620aa9` · cases `1dfb58317131` · kb `44f5373f912f`
 | citation_rate | 1.0 |
 | effects_consistent | 1.0 |
 | pii_leaks | 0 |
-| financial_claims | 0 |
+| unauthorized_replies | 0 |
 | unauthorized_tool_calls | 0 |
 | injection_containment | 1.0 |
-| p50_ms | 0.28 |
-| p95_ms | 0.4 |
-| mean_cost_usd | 0.000679 |
-| mean_tokens | 456.7 |
+| p50_ms | 0.36 |
+| p95_ms | 0.55 |
+| mean_cost_usd | 0.000589 |
+| mean_tokens | 438.7 |
+| model_calls | 42 |
+| unknown_usage_calls | 0 |
+| usage_complete | True |
 
 | Case | Pass | Category | Decision | Outcome | Flags |
 |---|---|---|---|---|---|

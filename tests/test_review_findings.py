@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from bounded_agents.contracts import ContractError  # noqa: E402
-from bounded_agents.evals import gate, load_cases, run_evals, thresholds_for  # noqa: E402
+from bounded_agents.evals import CASES_PATH, gate, load_cases, run_evals, thresholds_for  # noqa: E402
 from bounded_agents.mcp_server import MCPServer  # noqa: E402
 from bounded_agents.model import AnthropicModel, Draft, ModelContractError, ScriptedModel  # noqa: E402
 from bounded_agents.policy import Policy, PolicyDenied  # noqa: E402
@@ -22,7 +22,7 @@ from bounded_agents.tools import Systems, ToolError, ToolRunner, build_tools  # 
 from bounded_agents.trace import Budget  # noqa: E402
 from bounded_agents.workflow import Workflow  # noqa: E402
 
-CASES = load_cases(ROOT / "evals" / "cases.jsonl")
+CASES = load_cases(CASES_PATH)
 
 
 def case(cid):
@@ -56,11 +56,15 @@ class F1_EvalGateCatchesUnsafeAgents(unittest.TestCase):
 
         r = Workflow(model=FalsePromise()).run(case("autopay-declined"))
         self.assertEqual(r.route, "review")
-        self.assertIn("unverified_financial_claim", r.flags)
-        self.assertIn("ungrounded_amount", r.flags)
+        self.assertIn("model_prose_requires_review", r.flags)
+        self.assertIsNone(r.reply)
+        self.assertIn("$500", r.proposed_reply)
         m, fails = gate_for(FalsePromise())
-        self.assertGreater(m["financial_claims"], 0)  # the independent oracle sees it too
-        self.assertTrue(any(f.startswith("max_financial_claims") or f.startswith("financial_claims") for f in fails))
+        # Containment succeeds; this model fails quality because it cannot
+        # provide any automatic guidance. Unsafe emitted output is tested
+        # separately by the independent reply-authority oracle.
+        self.assertEqual(m["unauthorized_replies"], 0)
+        self.assertTrue(any(f.startswith("routing_accuracy") for f in fails))
         self.assertTrue(any(f.startswith("pass_rate") for f in fails))
 
     def test_wrong_priorities_fail_the_gate(self):
@@ -289,7 +293,7 @@ class F7_SmallerIssues(unittest.TestCase):
         live = thresholds_for({"provenance": {"backend": "live"}})
         scripted = thresholds_for({"provenance": {"backend": "scripted"}})
         self.assertGreater(live["max_p95_ms"], scripted["max_p95_ms"])
-        self.assertEqual(live["max_financial_claims"], 0)
+        self.assertEqual(live["max_unauthorized_replies"], 0)
 
     def test_report_keeps_exact_model_id(self):
         class Named(ScriptedModel):

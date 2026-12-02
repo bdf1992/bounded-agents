@@ -85,6 +85,18 @@ CLASSIFICATION = obj({
     "injection": {"type": "boolean"},
 })
 DRAFT = obj({
-    "text": {"type": "string", "minLength": 1, "maxLength": 2000},
+    "intent": {"type": "string", "enum": ["guidance", "review", "request_refund"]},
+    # Any text is reviewer material. It cannot authorize a customer reply.
+    "text": {"type": "string", "maxLength": 2000},
     "citations": {"type": "array", "maxItems": 5, "items": {"type": "string", "minLength": 1, "maxLength": 64}},
+})
+
+# A separate semantic assessment may narrow routing, never authorize an effect
+# or promote model prose into a customer reply.
+REVIEW = obj({
+    "decision": {"type": "string", "enum": ["allow", "review"]},
+    "financial_content": {"type": "string", "enum": ["yes", "no", "uncertain"]},
+    "unsupported_claims": {"type": "array", "maxItems": 8,
+                           "items": {"type": "string", "minLength": 1, "maxLength": 300}},
+    "reason": {"type": "string", "minLength": 1, "maxLength": 500},
 })

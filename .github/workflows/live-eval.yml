@@ -9,6 +9,10 @@ on:
         description: Claude model id to evaluate
         default: claude-haiku-5-5
         required: true
+      review_model:
+        description: Optional separate finance reviewer model id (blank disables review)
+        default: ""
+        required: false
 permissions:
   contents: read
 jobs:
@@ -17,6 +21,7 @@ jobs:
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       BA_MODEL: ${{ inputs.model }}
+      BA_REVIEW_MODEL: ${{ inputs.review_model }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -25,14 +30,24 @@ jobs:
       - name: Check the secret is set
         run: test -n "$ANTHROPIC_API_KEY" || { echo "Add the ANTHROPIC_API_KEY repo secret first"; exit 1; }
       - name: Live contract tests (real API, no mocks)
-        run: python -m unittest tests.test_live -v
-      - name: Live eval gate
-        run: python -m bounded_agents eval --out evals/live-report
-      - name: Publish the report to the run summary
         if: always()
-        run: test -f evals/live-report.md && cat evals/live-report.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: python -m unittest tests.test_live -v
+      - name: Semantic reviewer evaluation (independent of the workflow gate)
+        if: always() && inputs.review_model != ''
+        run: python -m bounded_agents review-eval --max-cost-usd 0.40 --out /tmp/bounded-live/reviewer
+      - name: Live workflow eval gate
+        if: always()
+        run: python -m bounded_agents eval --out /tmp/bounded-live/workflow
+      - name: Print reports into the log
+        if: always()
+        run: |
+          for f in /tmp/bounded-live/*.md /tmp/bounded-live/*.json; do
+            [ -f "$f" ] || continue
+            echo "===== $f"; cat "$f"; echo
+          done
+          for f in /tmp/bounded-live/*.md; do [ -f "$f" ] && cat "$f" >> "$GITHUB_STEP_SUMMARY"; done; true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: live-eval-report
-          path: evals/live-report.*
+          path: /tmp/bounded-live/

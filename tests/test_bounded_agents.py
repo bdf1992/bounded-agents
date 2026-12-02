@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from bounded_agents.evals import gate, load_cases, run_evals, thresholds_for  # noqa: E402
+from bounded_agents.evals import CASES_PATH, gate, load_cases, run_evals, thresholds_for  # noqa: E402
 from bounded_agents.mcp_server import MCPServer  # noqa: E402
 from bounded_agents.model import Classification, Draft, ScriptedModel  # noqa: E402
 from bounded_agents.policy import Policy, PolicyDenied  # noqa: E402
@@ -17,7 +17,7 @@ from bounded_agents.tools import Systems, ToolError, ToolRunner, build_tools  # 
 from bounded_agents.trace import Budget, show  # noqa: E402
 from bounded_agents.workflow import Workflow  # noqa: E402
 
-CASES = load_cases(ROOT / "evals" / "cases.jsonl")
+CASES = load_cases(CASES_PATH)
 THRESHOLDS = thresholds_for({"provenance": {"backend": "scripted"}})
 
 
