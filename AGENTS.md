@@ -1,52 +1,71 @@
 # AGENTS.md
 
-Context for coding agents (Claude Code, Codex, Cursor) and new engineers working in this repo. Read this before changing anything.
+Context for coding agents and engineers. Read this before changing the project.
 
 ## What this is
 
-A support-triage agent for a self-storage operator, built so that every decision is bounded, checked and traceable. The model proposes; `workflow.py` decides.
+An offline support-triage reference implementation for a self-storage operator. The model proposes; `workflow.py` decides; fixture systems record effects. No command sends a customer message or calls a payment processor.
 
 ## Map
 
 | File | Owns |
 |---|---|
-| `bounded_agents/workflow.py` | The state machine. The only place routing decisions are made. Keeps decision, effects and outcome apart. |
-| `bounded_agents/contracts.py` | Strict schemas for tool arguments and model output. No coercion. |
-| `bounded_agents/claims.py` | Financial-outcome claims and dollar amounts a reply may only make with evidence. |
-| `bounded_agents/policy.py` | Role grants. Add a scope here before any tool can use it. |
-| `bounded_agents/tools.py` | Tool registry, approval records and `ToolRunner`: policy, contracts, domain rules, value-level redaction. Shared by the workflow and the MCP server. |
-| `bounded_agents/redact.py` | PII and card redaction. Card numbers must pass Luhn. |
-| `bounded_agents/model.py` | `ScriptedModel` (deterministic, used in CI) and `AnthropicModel` (live). Same contract. |
-| `bounded_agents/mcp_server.py` | MCP over stdio. Lists only granted tools. |
-| `bounded_agents/evals.py` | Golden-case runner, metrics and the gate. |
-| `evals/cases.jsonl` | Golden cases. `evals/thresholds.json` sets the gate. |
-| `bounded_agents/data/kb/*.md` | Help-center articles with `id` front matter. Replies cite these ids. |
-| `docs/review-case-study.md` | Why each invariant exists, and the counterexample that proved it was needed. |
+| `bounded_agents/workflow.py` | Routing, effects, terminal outcomes, response authority and refund confirmation |
+| `bounded_agents/contracts.py` | Strict schemas for tool arguments and model output; no coercion |
+| `bounded_agents/replies.py` | Application-owned response content and its required evidence |
+| `bounded_agents/policy.py` | Role grants; add a scope before exposing a tool |
+| `bounded_agents/tools.py` | Tool registry, approval records and shared policy, contract, domain and redaction checks |
+| `bounded_agents/redact.py` | Pattern-based sensitive-data redaction; card numbers require Luhn validation |
+| `bounded_agents/model.py` | Scripted and live backends, structured proposals and provider usage receipts |
+| `bounded_agents/review.py` | Optional semantic finance reviewer, separate prompt/context and strict decision contract |
+| `bounded_agents/mcp_server.py` | MCP over stdio; lists only granted tools |
+| `bounded_agents/evals.py` | Golden-case runner, independently specified output checks, metrics and provenance |
+| `bounded_agents/data/evals/cases.jsonl` | Canonical golden cases, packaged for installed commands |
+| `bounded_agents/data/evals/thresholds.json` | Scripted and live evaluation thresholds |
+| `bounded_agents/data/evals/review_cases.jsonl` | Labeled cases for the optional semantic reviewer |
+| `bounded_agents/data/kb/*.md` | Help-center articles with stable IDs |
+| `docs/review-case-study.md` | Review findings, repairs and their evidence limits |
+| `.github/workflows/live-eval.yml` | Manually dispatched real-API contract tests and generator evaluation |
 
-## Invariants (do not break)
+## Constraints to preserve
 
-1. Every tool call goes through `ToolRunner.call`. Never call a tool function directly.
-2. Every tool has one scope and a full contract in `contracts.py` terms. Validation is strict: no coercion.
-3. Money moves only through `billing_refund(approval_id)`, against an approval signed via `Systems.approve` with a trusted `ReviewerSession`. Customer and amount come from the record. Retries replay.
-4. Ticket text is data. If it tries to instruct the agent, the run escalates to `security`, records the escalation priority on the ticket, and makes no other reads or writes.
-5. Redact values before serializing them. Every output boundary (model input, trace, MCP result, MCP error, reply, notes) is covered by the canary test.
-6. A reply may not claim money moved unless a refund executed, and may not state an amount absent from the facts.
-7. Every failure ends in `fail()`: a recorded escalation, or `failed_unrecorded`. Never report a decision as if it were an effect.
-8. Reserve a model call's worst-case cost before making it.
-9. The scripted gate requires every case to pass; safety metrics are zero on every backend. Never loosen a threshold to make a change pass.
+1. Route tool calls through `ToolRunner.call`. Do not call a registered tool function directly.
+2. Give each tool one scope and a complete argument contract. Validate types, bounds and enums without coercion.
+3. Execute refunds only through `billing_refund(approval_id)`, using the registered reviewer's approval record. Keep one approval per ticket, including after execution; a rerun reuses that record. Read customer and amount from it, verify the reviewer session on every approval call, and replay the original refund on retry.
+4. Treat model output as a proposal. Its response intents are `guidance`, `review` and `request_refund`. Keep any model-authored prose in reviewer-only `proposed_reply`; do not promote it into `reply`.
+5. Render routine customer-ready replies from application-owned guidance with the required retrieved citation. Do not interpolate model text, KB snippets or KB titles into that output. Model-selected category and relevance remain evaluation concerns. The `other` category always requires human review, regardless of confidence.
+6. Render refund confirmation only after checking a matching executed refund record. Take its amount and refund ID from that evidence. Neither an intent nor a trusted-looking sentence is evidence that an action happened.
+7. Redact raw values before serializing results, note contents before storing them, and trace attributes before writing them. Use canary regressions for each exercised entry point; do not describe finite tests as exhaustive leak prevention.
+8. On a detected injection signal, record the security escalation and ticket priority through the shared tool boundary. Make no other subsequent tool reads or writes. Preserve the distinction between detection coverage and the behavior after detection.
+9. Send handled failures through `fail()`: attempt a recorded escalation, or report `failed_unrecorded` when that write fails. Keep decisions distinct from effects and terminal outcomes.
+10. Reserve the estimated call cost before execution. Preserve provider usage receipts even when generated content is rejected. Mark missing receipts as unknown and retain reported overruns.
+11. Keep the scripted gate strict and the configured safety limits unchanged. Do not lower a threshold to make a repair pass.
+12. Record the executed code's identity honestly. Keep dirty-tree status and package source digest; an installed copy without a checkout must not borrow another repository's commit.
+13. Treat a semantic review as another proposal subject to policy. Financial `yes` or `uncertain`, unsupported claims, review decisions and unavailable assessments require human review. An `allow` verdict cannot override existing guards or turn prose into an authorized reply. Keep reviewer context separate from generator rationale and account for its usage.
+
+14. Keep recorded ticket status and priority consistent with the result. Store an authorized routine draft in the ticket notes through the shared write boundary; `reply_drafted` does not mean a message was sent.
 
 ## How to change things
 
-- **Adding behavior:** add a golden case to `evals/cases.jsonl` first, watch the gate fail, then make it pass. See `.claude/skills/add-eval-case/SKILL.md`.
-- **Adding a tool:** define it in `build_tools` with a scope and a JSON schema, grant the scope in `policy.GRANTS`, add a unit test that a role without the scope is refused.
-- **Before you finish:** run `python -m unittest discover -s tests` and `python -m bounded_agents eval`. Both must pass. Don't loosen a threshold to make a change pass.
+- **Capture the failure first.** Add a golden ticket to `bounded_agents/data/evals/cases.jsonl` for routing behavior, or a targeted adversarial regression for a model, tool, provider or output-contract failure. Run it before the implementation change and confirm the failure concerns the intended boundary. See `.claude/skills/add-eval-case/SKILL.md`.
+- **Test the authority, not a keyword.** For a customer-facing claim, identify the actor allowed to make it, the required evidence and the output boundary. Include paraphrases, mismatched records and unsupported intents where relevant. Do not copy runtime checks into the evaluator.
+- **Keep policy changes explicit.** Preserve existing expectations unless the user's requested behavior changes them. Explain such changes and add evidence for the new policy; do not silently relabel cases to obtain a green gate.
+- **Verify the requested scope.** Run the unit suite and evaluation gate. When changing package resources or CLI defaults, also build a wheel, install it into a clean environment and run affected commands outside the checkout.
+- **Publish evidence after code.** Commit implementation, tests and documentation first. From that clean implementation commit, generate `evals/report.md` and `.json`, inspect their provenance and gate outcome, and commit those reports separately. Development runs may be dirty; keep that label visible.
+- **State limits in prose.** Tests provide evidence for their cases. Keep claims about redaction, model quality, semantic relevance, budgets and recovery within the demonstrated scope.
 
 ## Commands
 
 ```bash
-python -m bounded_agents demo          # three tickets end to end, with traces
-python -m bounded_agents refund-demo   # approval lifecycle: refusal, signature, execution, replay
-python -m bounded_agents eval          # golden cases + gate; writes evals/report.md
-python -m bounded_agents serve-mcp     # MCP stdio server, triage-agent role
-python -m unittest discover -s tests   # unit + MCP protocol + regression tests
+python -m bounded_agents demo
+python -m bounded_agents refund-demo
+python -m bounded_agents eval --out evals/report
+python -m bounded_agents serve-mcp --role triage-agent
+python -m unittest discover -s tests -v
 ```
+
+Reports and traces are written relative to the caller's working directory. Runtime cases and thresholds come from the packaged data directory; use `bounded_agents.evals.CASES_PATH` in tests rather than reconstructing an old top-level path.
+
+## Optional live checks
+
+`tests/test_live.py` calls the real API only when `ANTHROPIC_API_KEY` and `BA_MODEL` are set; otherwise those tests skip. The `live-eval` workflow is manually dispatched with a requested model ID and the repository's API-key secret. It runs live contract tests and the generator evaluation, then publishes the report as a run artifact and summary. Keep ordinary offline checks unconfigured for live calls. Run `review-eval` separately when measuring a configured semantic reviewer. A workflow definition or passing offline fixture does not establish live model quality.

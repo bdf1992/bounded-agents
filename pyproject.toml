@@ -18,4 +18,4 @@ bounded-agents = "bounded_agents.__main__:main"
 packages = ["bounded_agents"]
 
 [tool.setuptools.package-data]
-bounded_agents = ["data/*.json", "data/kb/*.md"]
+bounded_agents = ["data/*.json", "data/kb/*.md", "data/evals/*.json", "data/evals/*.jsonl"]

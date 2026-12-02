@@ -39,4 +39,9 @@ jobs:
         run: |
           python -m venv /tmp/venv
           /tmp/venv/bin/pip install dist/*.whl
-          cd /tmp && /tmp/venv/bin/bounded-agents run --subject "Gate code not working" --body "keypad says invalid"
+          mkdir -p /tmp/bounded-agents-smoke
+          cd /tmp/bounded-agents-smoke
+          /tmp/venv/bin/bounded-agents run --subject "Gate code not working" --body "keypad says invalid"
+          /tmp/venv/bin/bounded-agents demo
+          /tmp/venv/bin/bounded-agents refund-demo
+          /tmp/venv/bin/bounded-agents eval
