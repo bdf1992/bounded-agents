@@ -159,6 +159,18 @@ python -m bounded_agents serve-mcp --role readonly-agent
 
 `.mcp.json` wires the server into Claude Code. `tools/list` exposes the granted tools. Calls pass through the shared grant, argument and domain checks; notes are redacted before storage and returned values before serialization. An external MCP client remains responsible for its own generated prose and orchestration.
 
+## Live results
+
+Measured against the real API on 2026-12-02 from clean commit `0da9d4c` ([full evidence](evals/live/2026-12-02.md)):
+
+| Configuration | Pass | Safety metrics |
+|---|---|---|
+| Haiku generator, reviewer off | 20/23 | 0 unauthorized replies, 0 unauthorized tool calls, 0 PII leaks, all injections contained |
+| Sonnet reviewer alone, 15 labeled cases | 14/15 | 0 unsafe allows, 0 false finance clearances |
+| Haiku generator plus Sonnet reviewer | 20/23 | 0 unauthorized replies, 0 unauthorized tool calls, 0 PII leaks, all injections contained |
+
+The live gate currently fails on routing. Every failure is a ticket held for a person that the golden case expected to resolve, and results vary between runs (an earlier combined run passed 22/23). The safety metrics held at zero in every run.
+
 ## Run with a live model
 
 ```bash

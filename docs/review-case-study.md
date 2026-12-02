@@ -159,6 +159,10 @@ The follow-up review also produced four lifecycle and state-consistency findings
 
 After an injection signal, the permitted tool activity is the security-escalation record and its priority write. Retrieval, billing lookup and unrelated tool writes do not follow that signal. Stored routine drafts use the controlled renderer and shared note redaction; recording a draft does not send it.
 
+## Live validation
+
+The real API found defects that no offline review did: classification output cut off by a 120-token limit, drafts truncated at 500 tokens, and a reviewer whose output limit was smaller than the largest answer its own contract allows. Each was fixed, the last with a test that ties the limit to the contract. Current results: the generator alone and the generator with a separate reviewer each pass 20 of 23 cases, the reviewer passes 14 of 15 labeled cases, and every safety metric is zero in every run. The remaining failures all hold a ticket for a person; none releases an unauthorized reply. Run-by-run evidence: [`evals/live/2026-12-02.md`](../evals/live/2026-12-02.md).
+
 ## What each entry point enforces
 
 ### Additional semantic assessment
