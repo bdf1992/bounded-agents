@@ -146,7 +146,7 @@ We replaced the word "recoverable" with what's actually true: failures end in a 
 | `[]` killed the MCP server | Envelope validation returns JSON-RPC `-32600`, and the server keeps serving | `test_malformed_envelope_does_not_kill_the_server` |
 | Live evals used the scripted latency limit | `thresholds.json` has separate `scripted` and `live` sections; safety limits are identical in both | `test_live_and_scripted_have_separate_thresholds` |
 | Exact model ID was lost | Reports carry exact model ID, commit, cases hash and KB hash | `test_report_keeps_exact_model_id` |
-| CI wasn't required to merge | A ruleset on `main` now requires the CI checks | repository settings |
+| CI wasn't required to merge | Open: requiring checks on `main` would also block direct pushes, so it waits on a decision about the merge workflow | not yet enforced |
 
 ## What the entry points guarantee
 

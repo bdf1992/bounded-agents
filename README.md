@@ -48,7 +48,7 @@ flowchart LR
 | **Outcomes match reality** | Budget, provider, contract and tool failures all end in a recorded escalation, or `failed_unrecorded` if even that fails. Escalations are idempotent, and traces are appended as each step finishes. | `F5_OutcomesMatchWhatHappened` |
 | **Budgets are admission control** | The worst-case cost of each model call is reserved *before* the call and refused if it doesn't fit. Backends that exceed their reservation are flagged. | `F6_BudgetIsAdmissionControl` |
 | **Prompt-injection containment** | Ticket text is data. Instructions aimed at the agent end the run with a security escalation and no further reads or writes. | `test_injection_is_contained`, eval `injection_containment` |
-| **Evals gate what ships** | On the scripted backend every case must pass. Safety metrics are zero-tolerance on every backend, and `main` requires CI to merge. Deliberately broken models must fail the gate. | `EvalsCatchRegressions`, `F1_*` |
+| **Evals gate what ships** | On the scripted backend every case must pass. Safety metrics are zero-tolerance on every backend, and CI runs the gate on every push. Deliberately broken models must fail the gate. | `EvalsCatchRegressions`, `F1_*` |
 
 What each entry point enforces (the CLI workflow and the MCP server share the tool boundary, but only the workflow adds model judgment, budgets and tracing) is spelled out in the [case study](docs/review-case-study.md#what-the-entry-points-guarantee).
 
