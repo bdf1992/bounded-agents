@@ -84,6 +84,12 @@ def main(argv=None) -> int:
         out.with_suffix(".json").write_text(json.dumps(result, indent=2))
         out.with_suffix(".md").write_text(report_md(result, fails))
         print(json.dumps(result["metrics"], indent=2))
+        for row in result["rows"]:
+            if not row["pass"]:
+                failed = [k for k, ok in row["checks"].items() if not ok]
+                g = row["got"]
+                print(f"FAILED {row['id']}: {','.join(failed)} | expected {row['expect'].get('category')}/"
+                      f"{row['expect'].get('route')} got {g['category']}/{g['route']} flags={g['flags']}")
         print("GATE:", "PASS" if not fails else "FAIL " + "; ".join(fails))
         return 1 if fails else 0
     return 2
