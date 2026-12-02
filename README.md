@@ -11,7 +11,7 @@ git clone https://github.com/bdf1992/bounded-agents && cd bounded-agents
 python -m bounded_agents demo          # three tickets end to end, with traces
 python -m bounded_agents refund-demo   # one refund: request, refusal, approval, execution, safe retry
 python -m bounded_agents eval          # 23 golden cases, independent oracles, strict gate
-python -m unittest discover -s tests   # 37 tests, including every finding from an external review
+python -m unittest discover -s tests   # 37 tests, including every finding from an adversarial review
 ```
 
 ## The design rule
@@ -52,11 +52,11 @@ flowchart LR
 
 What each entry point enforces (the CLI workflow and the MCP server share the tool boundary, but only the workflow adds model judgment, budgets and tracing) is spelled out in the [case study](docs/review-case-study.md#what-the-entry-points-guarantee).
 
-## Hardened by an external review
+## Hardened by an adversarial review
 
-An outside reviewer ran this repo at `628bd96`, saw everything green, and then broke it on purpose: a model that falsely promised a $500 refund still scored 100%, a gate code leaked through MCP, NaN confidence skipped review, and one approval paid twice.
+At `628bd96` every test and eval passed. I then commissioned an adversarial review that broke the repo on purpose: a model that falsely promised a $500 refund still scored 100%, a gate code leaked through MCP, NaN confidence skipped review, and one approval paid twice.
 
-We reproduced every finding on our own code first. Each one became a failing test, and then we fixed it with our own method rather than patching the symptom. **[Read the case study](docs/review-case-study.md)**: the invariant, the counterexample, why the tests missed it, the fix and the evidence, for each finding.
+I reproduced every finding on my own checkout first. Each one became a failing test before it became a fix, and each fix targets the class of failure, not the single case. **[Read the case study](docs/review-case-study.md)**: the invariant, the counterexample, why the tests missed it, the fix and the evidence, for each finding.
 
 ## Results
 

@@ -1,19 +1,19 @@
-# Case study: an external review, turned into regression tests
+# Case study: an adversarial review, turned into regression tests
 
-In December 2026 an outside reviewer cloned this repo at `628bd96`, ran it, and then wrote its own synthetic failure cases against it. All 15 unit tests and all 23 eval cases passed, CI was green, and several of the guarantees the README advertised still failed.
+In December 2026 I commissioned an adversarial review of this repo at `628bd96`. The review ran the code, then wrote synthetic failure cases aimed at each guarantee the README made. At that commit all 15 unit tests and all 23 eval cases passed and CI was green, yet several of those guarantees failed under the review's cases.
 
-This document records what we did with that. For each finding:
-- the **invariant** we had claimed
-- the **counterexample**, reproduced on our own code before touching anything
+This document records how I handled each finding:
+- the **invariant** the repo claimed
+- the **counterexample**, reproduced on my own checkout before any code changed
 - **why** the original tests missed it
-- the **fix**, which we chose ourselves rather than patching the exact symptom
+- the **fix**, chosen to close the class of failure rather than the exact symptom
 - the **evidence**: the named test that fails if the fix regresses
 
-Every counterexample now lives in [`tests/test_review_findings.py`](../tests/test_review_findings.py), one test class per finding. We didn't lower the ambition of the project; we made the claims true and made them checkable.
+Every counterexample now lives in [`tests/test_review_findings.py`](../tests/test_review_findings.py), one test class per finding. The ambition of the project stayed the same; the claims became true and checkable.
 
 ## Reproduction first
 
-Before changing code we scripted every finding against `628bd96`. Fifteen of the sixteen reproduced exactly. One (an object passed as a note) didn't, only because our probe used a ticket that didn't exist and failed for that reason instead. The reviewer's version with a real ticket did reproduce.
+Before changing code I scripted every finding against `628bd96`. Fifteen of the sixteen reproduced exactly. The sixteenth (an object passed as a note) failed in my probe for an unrelated reason, because the probe used a ticket that didn't exist. Rerun with a real ticket, as the review had it, it reproduced too.
 
 ## F1. The eval gate could pass a broken agent
 
@@ -29,7 +29,7 @@ Before changing code we scripted every finding against `628bd96`. Fifteen of the
 - The gate didn't include priority accuracy or the overall pass rate.
 - The evaluator reused the guard's own detector, so it shared the guard's blind spots.
 
-**Our fix.** We bound claims to evidence instead of blocklisting phrases. [`claims.py`](../bounded_agents/claims.py) finds sentences that assert a financial outcome (a money word next to an outcome word). The workflow allows one only if a refund was actually executed, which triage never does. Any dollar amount in a reply must appear in the facts the workflow supplied.
+**Fix.** I bound claims to evidence instead of blocklisting phrases. [`claims.py`](../bounded_agents/claims.py) finds sentences that assert a financial outcome (a money word next to an outcome word). The workflow allows one only if a refund was actually executed, which triage never does. Any dollar amount in a reply must appear in the facts the workflow supplied.
 
 The evaluator got two **independent oracles** with their own rules:
 - one rereads the reply for financial-outcome claims
@@ -53,7 +53,7 @@ The scripted-backend gate now requires every case to pass, including `priority_a
 - Error text and trace attributes had no redaction step at all.
 - The PII metric only looked at the reply, using the same detector that wrote it.
 
-**Our fix.**
+**Fix.**
 - `redact_obj` walks raw values recursively and redacts every string *before* anything is serialized.
 - Tool errors are raised as `ToolError`, whose message is redacted as it's created, and the MCP server redacts every error and internal-failure message.
 - Trace spans are redacted as they're written.
@@ -72,7 +72,7 @@ The scripted-backend gate now requires every case to pass, including `priority_a
 
 **Why it was missed.** The validator checked argument *names* only, and the live adapter used `float()` and `bool()` coercion.
 
-**Our fix.**
+**Fix.**
 - [`contracts.py`](../bounded_agents/contracts.py), a strict JSON-Schema subset, checks types, enums, bounds, lengths and nested structure. It requires finite numbers and real booleans, with no coercion.
 - Every tool runs through it.
 - The workflow validates *every* backend's classification and draft against `CLASSIFICATION` and `DRAFT`, so a test double or a buggy adapter is held to the same bar. A violation ends in a recorded `invalid_model_output` escalation.
@@ -92,7 +92,7 @@ The scripted-backend gate now requires every case to pass, including `priority_a
 
 **Why it was missed.** The only test checked that the triage role was refused. Nothing tested what happened once reviewer authority existed.
 
-**Our fix.** The approval became a record, and the executor enforces it:
+**Fix.** The approval became a record, and the executor enforces it:
 - Triage can only *request* an approval, through the `approvals:request` scope. That creates `AP-0001`, bound to the ticket, its customer, and a cap equal to the customer's last charge (at most $500).
 - A person signs it through `Systems.approve`, using a `ReviewerSession` issued by the trusted boundary (standing in for SSO) for a registered reviewer.
 - `billing_refund` now takes only an `approval_id`. The customer and amount come from the signed record, so the caller can't change them. It refuses pending or unknown approvals.
@@ -117,14 +117,14 @@ The scripted-backend gate now requires every case to pass, including `priority_a
 
 **Why it was missed.** The result type mixed the *decision* with the *effect*, and failure paths only edited the returned object.
 
-**Our fix.** `Result` now keeps three things apart:
+**Fix.** `Result` now keeps three things apart:
 - `route`: the decision
 - `effects`: each write to the systems, with ok or error
 - `outcome`: the recorded terminal state, one of `reply_drafted`, `awaiting_review`, `escalated`, or `failed_unrecorded` if even the escalation failed
 
 Every failure (budget, provider error, invalid model output, tool error) goes through one `fail()` path that files a real escalation outside the budget, as a safety exit. Escalations are idempotent per ticket and queue, so re-running a ticket can't double-file. Traces are appended span by span, so a crashed process still leaves its trail. `resolve` now means *reply drafted*: the ticket says so, and nothing claims a message was sent.
 
-We replaced the word "recoverable" with what's actually true: failures end in a recorded state, re-runs are safe, and partial traces survive. A true checkpoint-and-resume isn't built yet, and the README says so.
+I replaced the word "recoverable" with what's actually true: failures end in a recorded state, re-runs are safe, and partial traces survive. A true checkpoint-and-resume isn't built yet, and the README says so.
 
 **Evidence.** `F5_OutcomesMatchWhatHappened`: budget and provider failures produce real escalations, resolve leaves `reply_drafted`, a re-run doesn't double-file, and a killed process leaves a partial trace.
 
@@ -134,7 +134,7 @@ We replaced the word "recoverable" with what's actually true: failures end in a 
 
 **Counterexample.** A synthetic $1.00 call ran against a $0.001 budget, and was only flagged afterwards.
 
-**Our fix.** Budgets are admission control. Before each model call the workflow reserves the worst case: bounded input (tickets truncated to 4,000 characters) plus the model's `max_output_tokens`, at that model family's price, with unknown models priced at the top tier. The call is refused if the reservation doesn't fit. If a backend then reports more usage than it was admitted for, the run is flagged `usage_exceeded_reservation` and goes to review.
+**Fix.** Budgets are admission control. Before each model call the workflow reserves the worst case: bounded input (tickets truncated to 4,000 characters) plus the model's `max_output_tokens`, at that model family's price, with unknown models priced at the top tier. The call is refused if the reservation doesn't fit. If a backend then reports more usage than it was admitted for, the run is flagged `usage_exceeded_reservation` and goes to review.
 
 **Evidence.** `F6_BudgetIsAdmissionControl`: the expensive model is never called (cost $0.00, recorded escalation), and a backend that over-reports usage is flagged.
 
