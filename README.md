@@ -1,5 +1,7 @@
 # bounded-agents
 
+[![ci](https://github.com/bdf1992/bounded-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/bdf1992/bounded-agents/actions/workflows/ci.yml)
+
 A support agent you can trust with real tickets: it works inside a state machine, reaches internal systems only through a least-privilege MCP server, redacts PII and card data before anything leaves, records a trace with cost for every run, and is gated by an eval suite in CI.
 
 It runs offline with zero dependencies (Python 3.10+). Plug in a live model with two environment variables, and the workflow, guards and evals stay the same.
