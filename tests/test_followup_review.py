@@ -86,3 +86,13 @@ class R4_StoredTicketMatchesTheResult(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class R5_ReviewerOutputBudgetHoldsTheLargestValidAnswer(unittest.TestCase):
+    def test_token_limit_covers_the_contract_maximum(self):
+        from bounded_agents.contracts import REVIEW
+        from bounded_agents.review import AnthropicReviewer
+        p = REVIEW["properties"]
+        max_chars = (p["unsupported_claims"]["maxItems"] * p["unsupported_claims"]["items"]["maxLength"]
+                     + p["reason"]["maxLength"] + 200)  # field names and punctuation
+        self.assertGreaterEqual(AnthropicReviewer.max_output_tokens * 3, max_chars)  # ~3 chars per token, conservative

@@ -34,7 +34,7 @@ jobs:
         run: python -m unittest tests.test_live -v
       - name: Semantic reviewer evaluation (independent of the workflow gate)
         if: always() && inputs.review_model != ''
-        run: python -m bounded_agents review-eval --max-cost-usd 0.05 --out /tmp/bounded-live/reviewer
+        run: python -m bounded_agents review-eval --max-cost-usd 0.40 --out /tmp/bounded-live/reviewer
       - name: Live workflow eval gate
         if: always()
         run: python -m bounded_agents eval --out /tmp/bounded-live/workflow

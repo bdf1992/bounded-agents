@@ -83,7 +83,7 @@ Use an empty unsupported_claims array when no unsupported claim is found.
 
 class AnthropicReviewer:
     """A bounded review call using the shared provider transport and its receipts."""
-    max_output_tokens = 400
+    max_output_tokens = 1100  # must hold the largest answer the REVIEW contract allows (~3,000 chars)
 
     def __init__(self, model: str | None = None, api_key: str | None = None):
         model = model if model is not None else os.environ.get("BA_REVIEW_MODEL")
