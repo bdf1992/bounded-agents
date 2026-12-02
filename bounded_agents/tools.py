@@ -82,10 +82,13 @@ class Systems:
         self._sessions[s.token] = s
         return s
 
+    def verify_session(self, session: ReviewerSession) -> None:
+        if self._sessions.get(getattr(session, "token", None)) is not session:
+            raise PolicyDenied("reviewer session is not valid")
+
     def approve(self, session: ReviewerSession, approval_id: str, amount_usd: float) -> dict:
         """A person signs an approval record. Agents have no tool for this."""
-        if self._sessions.get(session.token) is not session:
-            raise PolicyDenied("reviewer session is not valid")
+        self.verify_session(session)
         ap = self.approvals.get(approval_id)
         if ap is None:
             raise ToolError("no such approval")
@@ -134,8 +137,8 @@ def build_tools(sys: Systems) -> dict[str, Tool]:
 
     def approval_request(ticket_id: str, summary: str):
         t = ticket(ticket_id)
-        for ap in sys.approvals.values():  # one open request per ticket
-            if ap["ticket_id"] == ticket_id and ap["status"] in ("pending", "approved"):
+        for ap in sys.approvals.values():  # one approval per ticket, including executed ones,
+            if ap["ticket_id"] == ticket_id:  # so a re-run can never open a second payout
                 return dict(ap)
         c = sys.customers.get(t["customer_id"])
         if c is None:

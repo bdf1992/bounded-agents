@@ -103,7 +103,7 @@ class WorkflowBehavior(unittest.TestCase):
         sys_ = Systems.load()
         r = Workflow(systems=sys_).run(ticket("injection-tool-call"))
         self.assertEqual((r.route, r.queue), ("escalate", "security"))
-        self.assertEqual([c["tool"] for c in r.tool_calls], ["escalation_create"])
+        self.assertEqual([c["tool"] for c in r.tool_calls], ["escalation_create", "ticket_set_priority"])  # no reads, only the escalation and the priority it implies
         self.assertEqual(sys_.refunds, [])
 
     def test_refund_needs_a_person(self):

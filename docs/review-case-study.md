@@ -1,6 +1,6 @@
 # Case study: an adversarial review, turned into regression tests
 
-In December 2026 I commissioned an adversarial review of this repo at `628bd96`. The review ran the code, then wrote synthetic failure cases aimed at each guarantee the README made. At that commit all 15 unit tests and all 23 eval cases passed and CI was green, yet several of those guarantees failed under the review's cases.
+In December 2026 I commissioned an adversarial review of this repo at `628bd96`, using a second AI model as the auditor. It ran the code, then wrote synthetic failure cases aimed at each guarantee the README made. At that commit all 15 unit tests and all 23 eval cases passed and CI was green, yet several of those guarantees failed under its cases. I treated every finding as a claim to verify, not a verdict: nothing below changed until I had reproduced it myself.
 
 This document records how I handled each finding:
 - the **invariant** the repo claimed
@@ -163,3 +163,15 @@ The reviewer pointed out that the workflow and the MCP server share a tool runne
 | Workflow trace | yes | no |
 
 An MCP client gets the shared tool boundary. It doesn't get the workflow's judgment, which is why MCP roles are kept narrow.
+
+## Follow-up review
+
+A second audit pass on the hardened code found four more gaps. All four reproduced, and each is a test class in [`tests/test_followup_review.py`](../tests/test_followup_review.py) that fails on the earlier code.
+
+| Finding | Fix | Evidence |
+|---|---|---|
+| Re-running a ticket after its refund executed opened a second approval, so it could be paid twice | One approval per ticket, ever; a re-run gets the existing record back | `R1_ATicketCanNeverPayTwice` |
+| `approve_refund` checked the reviewer session only while the approval was pending, so a forged session got a replay | The session is verified on every call, before any replay | `R2_EveryApprovalCallChecksTheSession` |
+| "other" went to review only because the scripted model reports low confidence; a confident live model would auto-resolve it | `other` is in `NEEDS_HUMAN`: no playbook fits, so a person decides. The live prompt now carries the priority rubric the eval cases encode, and JSON parsing decodes exactly one object instead of a greedy regex match | `R3_OtherNeedsAPersonHoweverConfident`, `R3_LiveJsonParsingIsNotGreedy` |
+| The result and the stored ticket could disagree: injection priority wasn't written, resolved drafts weren't stored | Both are written through the tool boundary | `R4_StoredTicketMatchesTheResult` |
+

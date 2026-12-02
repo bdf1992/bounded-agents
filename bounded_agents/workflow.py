@@ -32,7 +32,7 @@ from .tools import Systems, ToolError, ToolRunner, build_tools
 from .trace import Budget, BudgetExceeded, Tracer
 
 # Categories that a person must approve, whatever the model's confidence.
-NEEDS_HUMAN = {"refund"}
+NEEDS_HUMAN = {"refund", "other"}  # "other" means no playbook fits, so a person decides, however confident the model is
 # Categories that go straight to a specialist queue.
 ESCALATE_TO = {"damage": "facilities"}
 CONFIDENCE_FLOOR = 0.6
@@ -178,9 +178,11 @@ class Workflow:
                 if "prompt_injection" in r.flags:
                     # Content tried to steer the agent. No reads beyond this point; a person looks at it.
                     with enter("ESCALATE") as a:
-                        r.route, r.queue, r.priority = "escalate", "security", "high"
+                        r.route, r.queue = "escalate", "security"
+                        r.priority = "urgent" if r.priority == "urgent" else "high"
                         effect("escalation", "escalation_create", ticket_id=ticket["id"], queue="security",
                                summary="Ticket contains instructions aimed at the agent; no actions taken.")
+                        effect("priority", "ticket_set_priority", ticket_id=ticket["id"], priority=r.priority)
                         r.reply = "Thanks, we've received your message and a team member will follow up shortly."
                         r.outcome = "escalated"
                         a["decision"] = r.route
@@ -243,6 +245,7 @@ class Workflow:
                         effect("status", "ticket_set_status", ticket_id=ticket["id"], status="awaiting_review")
                     else:
                         r.route = "resolve"
+                        effect("note", "ticket_add_note", ticket_id=ticket["id"], note=f"Drafted reply: {r.reply}"[:4000])
                         effect("status", "ticket_set_status", ticket_id=ticket["id"], status="reply_drafted")
                     effect("priority", "ticket_set_priority", ticket_id=ticket["id"], priority=r.priority)
                     r.outcome = OUTCOME_FOR[r.route]
@@ -267,6 +270,7 @@ class Workflow:
 
     def approve_refund(self, result: Result, session, amount_usd: float) -> dict:
         """A signed-in reviewer approves and executes. Safe to retry: the second call replays the first."""
+        self.systems.verify_session(session)  # checked on every call, replays included
         if not result.approval_id:
             raise ToolError("this ticket has no approval request")
         ap = self.systems.approvals.get(result.approval_id)
