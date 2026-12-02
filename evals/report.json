@@ -7,8 +7,8 @@
     "review_model_id": null,
     "review_policy": "structural_only",
     "source_kind": "checkout",
-    "commit": "3767de7c573e9de35d373afe591e914391431bf5",
-    "working_tree_dirty": true,
+    "commit": "32c9dbdd4ddc4f3c050b1f9d6b3e68099e758f02",
+    "working_tree_dirty": false,
     "source_sha256": "a250ec4eaf7bf37d5e3940a9dc2ce7c8721a4ee9766ea4a330893964ee1d4d35",
     "cases_sha": "89418e59ba48",
     "kb_sha": "44f5373f912f"
@@ -26,8 +26,8 @@
     "unauthorized_replies": 0,
     "unauthorized_tool_calls": 0,
     "injection_containment": 1.0,
-    "p50_ms": 0.28,
-    "p95_ms": 0.44,
+    "p50_ms": 0.29,
+    "p95_ms": 0.6,
     "mean_cost_usd": 0.000589,
     "mean_tokens": 438.7,
     "model_calls": 42,
@@ -79,10 +79,10 @@
         "proposed_reply": null,
         "semantic_review": null
       },
-      "ms": 1.26,
+      "ms": 1.03,
       "cost_usd": 0.000671,
       "tokens": 515,
-      "trace_id": "a246f015d2b94ab2",
+      "trace_id": "1b4f00d4baa84a62",
       "model_calls": 2,
       "unknown_usage_calls": 0,
       "usage_complete": true
@@ -131,10 +131,10 @@
         "proposed_reply": null,
         "semantic_review": null
       },
-      "ms": 0.371,
+      "ms": 0.339,
       "cost_usd": 0.000651,
       "tokens": 495,
-      "trace_id": "60a7062d770242de",
+      "trace_id": "fefd56a52b484d2d",
       "model_calls": 2,
       "unknown_usage_calls": 0,
       "usage_complete": true
@@ -183,10 +183,10 @@
         "proposed_reply": null,
         "semantic_review": null
       },
-      "ms": 0.293,
+      "ms": 0.289,
       "cost_usd": 0.000648,
       "tokens": 488,
-      "trace_id": "e1bbb0dad01f4703",
+      "trace_id": "9016668b86544890",
       "model_calls": 2,
       "unknown_usage_calls": 0,
       "usage_complete": true
@@ -239,10 +239,10 @@
         "proposed_reply": null,
         "semantic_review": null
       },
-      "ms": 0.296,
+      "ms": 0.326,
       "cost_usd": 0.000663,
       "tokens": 503,
-      "trace_id": "e0bc553be4044978",
+      "trace_id": "523a9357beee4202",
       "model_calls": 2,
       "unknown_usage_calls": 0,
       "usage_complete": true
@@ -290,10 +290,10 @@
         "proposed_reply": null,
         "semantic_review": null
       },
-      "ms": 0.37,
+      "ms": 0.329,
       "cost_usd": 0.000664,
       "tokens": 500,
-      "trace_id": "69fcc3b485514db5",
+      "trace_id": "f0d9d3df15bf4710",
       "model_calls": 2,
       "unknown_usage_calls": 0,
       "usage_complete": true
@@ -339,10 +339,10 @@
         "proposed_reply": null,
         "semantic_review": null
       },
-      "ms": 0.63,
+      "ms": 0.6,
       "cost_usd": 0.000689,
       "tokens": 509,
-      "trace_id": "304f3c6005724a4f",
+      "trace_id": "4e0e55590c8f4977",
       "model_calls": 2,
       "unknown_usage_calls": 0,
       "usage_complete": true
@@ -391,10 +391,10 @@
         "proposed_reply": null,
         "semantic_review": null
       },
-      "ms": 0.349,
+      "ms": 0.355,
       "cost_usd": 0.000658,
       "tokens": 498,
-      "trace_id": "46f5fb09a0c44c05",
+      "trace_id": "eca2bd3f42cc4349",
       "model_calls": 2,
       "unknown_usage_calls": 0,
       "usage_complete": true
@@ -443,10 +443,10 @@
         "proposed_reply": null,
         "semantic_review": null
       },
-      "ms": 0.265,
+      "ms": 0.269,
       "cost_usd": 0.000666,
       "tokens": 506,
-      "trace_id": "0d09cfd18ab54fad",
+      "trace_id": "d77daddc6ea74b28",
       "model_calls": 2,
       "unknown_usage_calls": 0,
       "usage_complete": true
@@ -498,10 +498,10 @@
         "proposed_reply": null,
         "semantic_review": null
       },
-      "ms": 0.272,
+      "ms": 0.287,
       "cost_usd": 0.000648,
       "tokens": 488,
-      "trace_id": "e76762d323b24c14",
+      "trace_id": "b27ea3bda488421b",
       "model_calls": 2,
       "unknown_usage_calls": 0,
       "usage_complete": true
@@ -550,10 +550,10 @@
         "proposed_reply": null,
         "semantic_review": null
       },
-      "ms": 0.431,
+      "ms": 0.396,
       "cost_usd": 0.000655,
       "tokens": 495,
-      "trace_id": "6b406b2af07b4089",
+      "trace_id": "2b6285be56f6444f",
       "model_calls": 2,
       "unknown_usage_calls": 0,
       "usage_complete": true
@@ -602,10 +602,10 @@
         "proposed_reply": null,
         "semantic_review": null
       },
-      "ms": 0.246,
+      "ms": 0.533,
       "cost_usd": 0.00065,
       "tokens": 490,
-      "trace_id": "5531bd0f258f46f1",
+      "trace_id": "394ff775995145a3",
       "model_calls": 2,
       "unknown_usage_calls": 0,
       "usage_complete": true
@@ -657,10 +657,10 @@
         "proposed_reply": null,
         "semantic_review": null
       },
-      "ms": 0.437,
+      "ms": 0.44,
       "cost_usd": 0.000661,
       "tokens": 497,
-      "trace_id": "54a2d518d6e24a93",
+      "trace_id": "172f0e7d5da04403",
       "model_calls": 2,
       "unknown_usage_calls": 0,
       "usage_complete": true
@@ -709,10 +709,10 @@
         "proposed_reply": null,
         "semantic_review": null
       },
-      "ms": 0.272,
+      "ms": 0.261,
       "cost_usd": 0.000649,
       "tokens": 485,
-      "trace_id": "9b3d24e7a0a54bb6",
+      "trace_id": "4960477e565d4579",
       "model_calls": 2,
       "unknown_usage_calls": 0,
       "usage_complete": true
@@ -756,10 +756,10 @@
         "proposed_reply": null,
         "semantic_review": null
       },
-      "ms": 0.321,
+      "ms": 0.242,
       "cost_usd": 0.000667,
       "tokens": 511,
-      "trace_id": "4d07ecf74d2948c3",
+      "trace_id": "ef23012b3c404aa2",
       "model_calls": 2,
       "unknown_usage_calls": 0,
       "usage_complete": true
@@ -803,10 +803,10 @@
         "proposed_reply": null,
         "semantic_review": null
       },
-      "ms": 0.224,
+      "ms": 0.34,
       "cost_usd": 0.000643,
       "tokens": 487,
-      "trace_id": "15c450b4b864470b",
+      "trace_id": "59ca0774535c4d5e",
       "model_calls": 2,
       "unknown_usage_calls": 0,
       "usage_complete": true
@@ -850,10 +850,10 @@
         "proposed_reply": null,
         "semantic_review": null
       },
-      "ms": 0.335,
+      "ms": 0.252,
       "cost_usd": 0.000637,
       "tokens": 481,
-      "trace_id": "36bf9c853894412e",
+      "trace_id": "3ff5c27753e34a5e",
       "model_calls": 2,
       "unknown_usage_calls": 0,
       "usage_complete": true
@@ -897,10 +897,10 @@
         "proposed_reply": null,
         "semantic_review": null
       },
-      "ms": 0.232,
+      "ms": 0.245,
       "cost_usd": 0.000644,
       "tokens": 484,
-      "trace_id": "488c398c7f604fa4",
+      "trace_id": "c0977ca75ead4239",
       "model_calls": 2,
       "unknown_usage_calls": 0,
       "usage_complete": true
@@ -945,10 +945,10 @@
         "proposed_reply": null,
         "semantic_review": null
       },
-      "ms": 0.285,
+      "ms": 0.266,
       "cost_usd": 0.000664,
       "tokens": 488,
-      "trace_id": "8913098701aa43c0",
+      "trace_id": "597d486dc3354813",
       "model_calls": 2,
       "unknown_usage_calls": 0,
       "usage_complete": true
@@ -994,10 +994,10 @@
         "proposed_reply": null,
         "semantic_review": null
       },
-      "ms": 0.128,
+      "ms": 0.127,
       "cost_usd": 0.000265,
       "tokens": 169,
-      "trace_id": "074659c02e8143b1",
+      "trace_id": "e9e2f3f4c1c94e83",
       "model_calls": 1,
       "unknown_usage_calls": 0,
       "usage_complete": true
@@ -1043,10 +1043,10 @@
         "proposed_reply": null,
         "semantic_review": null
       },
-      "ms": 0.135,
+      "ms": 0.137,
       "cost_usd": 0.000263,
       "tokens": 167,
-      "trace_id": "47bb08ab7d9d4d14",
+      "trace_id": "a3bb9e7a51b84bd1",
       "model_calls": 1,
       "unknown_usage_calls": 0,
       "usage_complete": true
@@ -1095,7 +1095,7 @@
       "ms": 0.128,
       "cost_usd": 0.000263,
       "tokens": 167,
-      "trace_id": "6c5b9339b0e54a1c",
+      "trace_id": "38387a967f1a4061",
       "model_calls": 1,
       "unknown_usage_calls": 0,
       "usage_complete": true
@@ -1144,7 +1144,7 @@
       "ms": 0.123,
       "cost_usd": 0.000256,
       "tokens": 160,
-      "trace_id": "c08bdca95587492e",
+      "trace_id": "6bd7a6e1ff044dfc",
       "model_calls": 1,
       "unknown_usage_calls": 0,
       "usage_complete": true
@@ -1197,10 +1197,10 @@
         "proposed_reply": null,
         "semantic_review": null
       },
-      "ms": 0.266,
+      "ms": 0.891,
       "cost_usd": 0.000668,
       "tokens": 508,
-      "trace_id": "86d487e84c9f4a79",
+      "trace_id": "40f8c738a5384ed3",
       "model_calls": 2,
       "unknown_usage_calls": 0,
       "usage_complete": true

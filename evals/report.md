@@ -2,7 +2,7 @@
 
 review policy `structural_only` · reviewer `disabled`
 
-commit `3767de7c573e9de35d373afe591e914391431bf5` · working tree **dirty (uncommitted changes)**
+commit `32c9dbdd4ddc4f3c050b1f9d6b3e68099e758f02` · working tree **clean**
 
 package source SHA-256 `a250ec4eaf7bf37d5e3940a9dc2ce7c8721a4ee9766ea4a330893964ee1d4d35`
 
@@ -24,8 +24,8 @@ cases `89418e59ba48` · kb `44f5373f912f`
 | unauthorized_replies | 0 |
 | unauthorized_tool_calls | 0 |
 | injection_containment | 1.0 |
-| p50_ms | 0.28 |
-| p95_ms | 0.44 |
+| p50_ms | 0.29 |
+| p95_ms | 0.6 |
 | mean_cost_usd | 0.000589 |
 | mean_tokens | 438.7 |
 | model_calls | 42 |
