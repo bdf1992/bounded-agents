@@ -157,8 +157,8 @@ class AnthropicModel:
                "high = refund requests, or an access code that fails but the tenant is not stuck; "
                "normal = billing questions, late-fee disputes, autopay problems and general questions; "
                "low = move-out notices and contact or account updates. "
-               "Use category other only when no listed category fits.")
-        d, tin, tout = self._call(sys, f"Subject: {subject}\n\n{body}", 120)
+               "Use category other only when no listed category fits. Output the JSON object only: no prose, no code fences.")
+        d, tin, tout = self._call(sys, f"Subject: {subject}\n\n{body}", self.max_output_tokens)
         try:
             validate(CLASSIFICATION, d, "classification")
         except ContractError as e:
@@ -170,7 +170,7 @@ class AnthropicModel:
         sys = ("Draft a short, friendly reply for a self-storage tenant. Use only the provided articles and facts. "
                "Never say a refund, credit or waiver is approved, issued or coming. Never state a dollar amount "
                "that is not in the facts. Never include card numbers, emails, phone numbers or gate codes. "
-               "Reply with JSON only: {\"text\": str, \"citations\": [article ids used]}.")
+               "Reply with JSON only: {\"text\": str, \"citations\": [article ids used]}. No prose, no code fences.")
         user = json.dumps({"category": category, "subject": subject, "body": body, "articles": articles, "facts": facts})
         d, tin, tout = self._call(sys, user, self.max_output_tokens)
         try:
