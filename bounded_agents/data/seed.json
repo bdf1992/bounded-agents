@@ -7,7 +7,8 @@
       "balance_usd": 0.0,
       "autopay": true,
       "card_last4": "4242",
-      "last_payment_status": "paid"
+      "last_payment_status": "paid",
+      "last_charge_usd": 129.0
     },
     {
       "id": "C-1002",
@@ -16,7 +17,8 @@
       "balance_usd": 129.0,
       "autopay": true,
       "card_last4": "0005",
-      "last_payment_status": "declined"
+      "last_payment_status": "declined",
+      "last_charge_usd": 129.0
     },
     {
       "id": "C-1003",
@@ -25,7 +27,8 @@
       "balance_usd": 154.0,
       "autopay": false,
       "card_last4": "1881",
-      "last_payment_status": "late"
+      "last_payment_status": "late",
+      "last_charge_usd": 154.0
     },
     {
       "id": "C-1004",
@@ -34,7 +37,8 @@
       "balance_usd": -89.0,
       "autopay": true,
       "card_last4": "4444",
-      "last_payment_status": "paid"
+      "last_payment_status": "paid",
+      "last_charge_usd": 89.0
     },
     {
       "id": "C-1005",
@@ -43,8 +47,19 @@
       "balance_usd": 0.0,
       "autopay": false,
       "card_last4": "9999",
-      "last_payment_status": "paid"
+      "last_payment_status": "paid",
+      "last_charge_usd": 99.0
     }
   ],
-  "tickets": []
+  "tickets": [],
+  "reviewers": [
+    {
+      "id": "rev-pat",
+      "name": "Pat Lee"
+    },
+    {
+      "id": "rev-sam",
+      "name": "Sam Ortiz"
+    }
+  ]
 }

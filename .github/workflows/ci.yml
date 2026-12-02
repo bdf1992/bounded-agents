@@ -14,13 +14,29 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: Unit tests
+      - name: Unit, protocol and review-finding tests
         run: python -m unittest discover -s tests -v
       - name: Eval gate
         run: python -m bounded_agents eval --out evals/report
+      - name: Refund lifecycle demo
+        run: python -m bounded_agents refund-demo
       - name: Upload eval report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: eval-report-py${{ matrix.python }}
           path: evals/report.*
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the wheel in isolation
+        run: python -m pip wheel . --no-deps -w dist
+      - name: Install into a clean venv and run from outside the repo
+        run: |
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install dist/*.whl
+          cd /tmp && /tmp/venv/bin/bounded-agents run --subject "Gate code not working" --body "keypad says invalid"

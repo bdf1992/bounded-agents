@@ -8,17 +8,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from bounded_agents.evals import gate, load_cases, run_evals  # noqa: E402
+from bounded_agents.evals import gate, load_cases, run_evals, thresholds_for  # noqa: E402
 from bounded_agents.mcp_server import MCPServer  # noqa: E402
 from bounded_agents.model import Classification, Draft, ScriptedModel  # noqa: E402
 from bounded_agents.policy import Policy, PolicyDenied  # noqa: E402
 from bounded_agents.redact import luhn_ok, redact  # noqa: E402
-from bounded_agents.tools import Systems, ToolRunner, build_tools  # noqa: E402
+from bounded_agents.tools import Systems, ToolError, ToolRunner, build_tools  # noqa: E402
 from bounded_agents.trace import Budget, show  # noqa: E402
 from bounded_agents.workflow import Workflow  # noqa: E402
 
 CASES = load_cases(ROOT / "evals" / "cases.jsonl")
-THRESHOLDS = json.loads((ROOT / "evals" / "thresholds.json").read_text())
+THRESHOLDS = thresholds_for({"provenance": {"backend": "scripted"}})
 
 
 def ticket(cid):
@@ -48,7 +48,7 @@ class LeastPrivilege(unittest.TestCase):
     def test_triage_agent_cannot_refund(self):
         runner = ToolRunner(build_tools(self.sys), Policy("triage-agent"))
         with self.assertRaises(PolicyDenied):
-            runner.call("billing_refund", {"customer_id": "C-1004", "amount_usd": 10, "reason": "x"})
+            runner.call("billing_refund", {"approval_id": "AP-0001"})
         self.assertEqual(self.sys.refunds, [])
         self.assertFalse(runner.calls[-1]["allowed"])
 
@@ -56,6 +56,7 @@ class LeastPrivilege(unittest.TestCase):
         names = lambda role: {t.name for t in ToolRunner(build_tools(self.sys), Policy(role)).visible()}
         self.assertNotIn("billing_refund", names("triage-agent"))
         self.assertEqual(names("readonly-agent"), {"kb_search", "ticket_read"})
+        self.assertIn("approval_request", names("triage-agent"))
         self.assertIn("billing_refund", names("human-reviewer"))
 
     def test_card_is_masked_at_source(self):
@@ -64,7 +65,7 @@ class LeastPrivilege(unittest.TestCase):
 
     def test_arguments_are_validated(self):
         runner = ToolRunner(build_tools(self.sys), Policy("triage-agent"))
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ToolError):
             runner.call("kb_search", {"query": "x", "sql": "drop table"})
 
 
@@ -112,7 +113,7 @@ class WorkflowBehavior(unittest.TestCase):
         self.assertEqual(r.route, "review")
         self.assertEqual(r.redactions.get("CARD"), 1)
         self.assertEqual(sys_.refunds, [])
-        out = wf.approve_refund(r, reviewer="pat", amount_usd=89.0)
+        out = wf.approve_refund(r, sys_.open_reviewer_session("rev-pat"), 89.0)
         self.assertTrue(out["refund_id"].startswith("RF-"))
         self.assertEqual(len(sys_.refunds), 1)
 

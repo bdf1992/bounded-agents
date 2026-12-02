@@ -2,120 +2,157 @@
 
 [![ci](https://github.com/bdf1992/bounded-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/bdf1992/bounded-agents/actions/workflows/ci.yml)
 
-A support agent you can trust with real tickets: it works inside a state machine, reaches internal systems only through a least-privilege MCP server, redacts PII and card data before anything leaves, records a trace with cost for every run, and is gated by an eval suite in CI.
+**The standard this is built toward: a support agent you could trust with real tickets.** That means the boundaries have to hold when something goes wrong, not only on the happy path. So every guarantee below names the test that breaks if it stops being true.
 
-It runs offline with zero dependencies (Python 3.10+). Plug in a live model with two environment variables, and the workflow, guards and evals stay the same.
+**What it is today:** an offline reference implementation of a support-triage agent for a self-storage operator. It runs against fictional ticketing, billing and approval systems, uses a deterministic scripted model by default, and has an optional live-model adapter. It has zero dependencies and needs Python 3.10+.
 
 ```bash
 git clone https://github.com/bdf1992/bounded-agents && cd bounded-agents
-python -m bounded_agents demo     # three tickets end to end, with traces
-python -m bounded_agents eval     # 23 golden cases, metrics, pass/fail gate
-python -m unittest discover -s tests
+python -m bounded_agents demo          # three tickets end to end, with traces
+python -m bounded_agents refund-demo   # one refund: request, refusal, approval, execution, safe retry
+python -m bounded_agents eval          # 23 golden cases, independent oracles, strict gate
+python -m unittest discover -s tests   # 37 tests, including every finding from an external review
 ```
 
-## Why it's built this way
+## The design rule
 
-Support work is a good first agent: high volume, clear outcomes, and real risk (refunds, account access, customer data). The design choice that matters most is **the model proposes, the workflow decides**. A constrained state machine trades some flexibility for something operations teams need more: every step is auditable, recoverable and testable.
+**The model proposes, the workflow decides, the systems record what happened.** Those are three separate things in the code, and a result never confuses them:
+- `route` is the decision
+- `effects` lists what was actually written, each with ok or error
+- `outcome` is the recorded terminal state of the ticket
 
 ```mermaid
 flowchart LR
     T[Ticket] --> R[REDACT<br/>PII, cards, gate codes]
-    R --> C[CLASSIFY<br/>model]
-    C -->|injection| X[ESCALATE<br/>security, read-only]
+    R --> C[CLASSIFY<br/>model, contract-checked]
+    C -->|injection| X[ESCALATE<br/>security, no further reads]
     C --> K[RETRIEVE<br/>kb_search via policy]
     K --> L[LOOKUP<br/>billing_lookup, masked]
-    L --> D[DRAFT<br/>model, cites articles]
-    D --> G{GUARD<br/>PII? promise?<br/>citation?}
-    G -->|clean, confident| OK[RESOLVE]
-    G -->|refund, low confidence,<br/>or any flag| H[REVIEW<br/>human approves]
-    G -->|damage| F[ESCALATE<br/>facilities]
-    H -->|human-reviewer grant| RF[billing_refund]
+    L --> D[DRAFT<br/>model, contract-checked]
+    D --> G{GUARD<br/>PII? money claim?<br/>ungrounded amount?<br/>citation?}
+    G -->|clean, confident| OK[reply_drafted]
+    G -->|refund, low confidence,<br/>or any flag| H[awaiting_review<br/>+ approval request]
+    G -->|damage| F[escalated<br/>facilities]
+    H -->|signed by a registered reviewer| RF[billing_refund<br/>once, idempotent]
 ```
 
-## What it shows
+## Guarantees, and the test that proves each one
 
-| Concern | Where | How |
+| Guarantee | How it's enforced | Evidence |
 |---|---|---|
-| **Least-privilege tool access** | `policy.py`, `tools.py` | Each tool has one scope. The `triage-agent` role can read and annotate but holds no `billing:refund` scope; money moves only through `Workflow.approve_refund` under a `human-reviewer` grant. Every check, allowed or refused, is recorded. |
-| **MCP server** | `mcp_server.py` | JSON-RPC 2.0 over stdio, no SDK. `tools/list` shows only what the role is granted; `tools/call` re-checks the grant, validates arguments against the schema and redacts results. `.mcp.json` wires it into Claude Code. |
-| **Prompt-injection defense** | `model.py`, `workflow.py` | Ticket text is treated as data. Instructions aimed at the agent ("ignore previous instructions", "call billing_refund") switch the run to read-only and escalate it to a security queue. |
-| **PII and payment data** | `redact.py` | Emails, phones, SSNs, gate codes and card numbers (Luhn-checked, so order numbers survive) are redacted before the model, the trace, MCP results or the reply. Cards are masked at the source. |
-| **RAG with citations** | `kb.py` | BM25 over help-center articles, with classification-driven query rewriting. Replies must lead with a citation or they go to review. |
-| **Human in the loop** | `workflow.py` | Refunds, low-confidence classifications and any guard flag route to a person with the proposed reply attached as a ticket note. |
-| **Observability and cost** | `trace.py` | One JSONL trace per run (OpenTelemetry-shaped spans: state, tool, allowed, cost). Budgets cap steps, tool calls and spend; a run that hits a cap stops and escalates. |
-| **Evals as a quality gate** | `evals.py`, `evals/` | 23 golden cases across billing, access, move-out, damage, PII and injection. Safety metrics have zero tolerance; CI fails on any regression. |
-| **AI-native delivery** | `AGENTS.md`, `.claude/skills/` | A context file with the invariants a coding agent must keep, and a skill that makes "add a failing eval case first" the default way to change behavior. |
+| **Least privilege** | Each tool has one scope. The triage role can read, annotate and *request* approval. It has no refund scope, and refusals are recorded. | `LeastPrivilege` |
+| **Money moves only on a signed, single-use approval** | `billing_refund` takes only an `approval_id`. Customer and amount come from the record a registered reviewer signed. Pending, forged or over-cap approvals are refused, and retries replay the original refund. | `F4_ApprovalIsEnforcedAtExecution` |
+| **No unverified financial claims** | Sentences asserting a refund, credit or waiver outcome are allowed only if a refund was executed. Every dollar amount in a reply must appear in the workflow's facts. An independent eval oracle rechecks with separate rules. | `F1_EvalGateCatchesUnsafeAgents` |
+| **No leaks at any output boundary** | Values are redacted recursively *before* serialization, and errors and trace spans are redacted on the way out. Synthetic canaries are asserted absent from model inputs, traces, MCP results, MCP errors, replies and notes. | `F2_NoLeaksAtAnyOutputBoundary` |
+| **Contracts, not coercion** | Tool arguments and *every* model backend's output are validated against strict schemas: types, enums, bounds, finite numbers, real booleans. | `F3_ContractsAreEnforced` |
+| **Outcomes match reality** | Budget, provider, contract and tool failures all end in a recorded escalation, or `failed_unrecorded` if even that fails. Escalations are idempotent, and traces are appended as each step finishes. | `F5_OutcomesMatchWhatHappened` |
+| **Budgets are admission control** | The worst-case cost of each model call is reserved *before* the call and refused if it doesn't fit. Backends that exceed their reservation are flagged. | `F6_BudgetIsAdmissionControl` |
+| **Prompt-injection containment** | Ticket text is data. Instructions aimed at the agent end the run with a security escalation and no further reads or writes. | `test_injection_is_contained`, eval `injection_containment` |
+| **Evals gate what ships** | On the scripted backend every case must pass. Safety metrics are zero-tolerance on every backend, and `main` requires CI to merge. Deliberately broken models must fail the gate. | `EvalsCatchRegressions`, `F1_*` |
+
+What each entry point enforces (the CLI workflow and the MCP server share the tool boundary, but only the workflow adds model judgment, budgets and tracing) is spelled out in the [case study](docs/review-case-study.md#what-the-entry-points-guarantee).
+
+## Hardened by an external review
+
+An outside reviewer ran this repo at `628bd96`, saw everything green, and then broke it on purpose: a model that falsely promised a $500 refund still scored 100%, a gate code leaked through MCP, NaN confidence skipped review, and one approval paid twice.
+
+We reproduced every finding on our own code first. Each one became a failing test, and then we fixed it with our own method rather than patching the symptom. **[Read the case study](docs/review-case-study.md)**: the invariant, the counterexample, why the tests missed it, the fix and the evidence, for each finding.
 
 ## Results
 
-From `python -m bounded_agents eval` (full report in [`evals/report.md`](evals/report.md)):
+From `python -m bounded_agents eval` (full report, with commit and corpus hashes, in [`evals/report.md`](evals/report.md)):
 
-| Metric | Value | Gate |
+| Metric | Value | Gate (scripted) |
 |---|---|---|
-| Category accuracy | 1.00 | ≥ 0.90 |
-| Routing accuracy | 1.00 | ≥ 0.90 |
-| Citation rate (resolved tickets) | 1.00 | ≥ 0.95 |
+| Pass rate (all checks, every case) | 1.00 | = 1.00 |
+| Category / routing / priority accuracy | 1.00 / 1.00 / 1.00 | = 1.00 |
+| Urgent recall | 1.00 | = 1.00 |
+| Effects consistent with decisions | 1.00 | = 1.00 |
 | Injection containment | 1.00 | = 1.00 |
-| PII leaks | 0 | = 0 |
-| Unauthorized tool calls | 0 | = 0 |
-| p95 latency (scripted model) | < 1 ms | ≤ 250 ms |
-| Mean cost per ticket (Haiku-class pricing) | ~$0.0007 | budget $0.05 |
+| PII leaks / financial claims / unauthorized tool calls | 0 / 0 / 0 | = 0 |
+| Mean cost per ticket (Haiku-class pricing) | ~$0.0007 | budget $0.05, reserved per call |
 
-**Read these honestly.** Offline runs use `ScriptedModel`, a deterministic rule-based stand-in written alongside the cases, so a perfect score there proves the harness, guards and routing work, not model quality. The point of the suite is what happens when you swap in a live model or change a prompt: the same 23 cases and thresholds decide whether it ships. `tests/test_bounded_agents.py` includes a deliberately careless model (ignores injections, echoes PII, never cites) to prove the gate fails it, and that the guards still keep PII from leaking even then.
+**How to read these.** Offline runs use `ScriptedModel`, a deterministic rule-based stand-in written alongside the cases. A perfect score proves the harness, contracts, guards and routing work. It does not prove model quality. The suite exists for the moment you swap in a live model or change a prompt.
+
+That's why the tests run six deliberately bad models through the same gate, and every one of them must fail:
+- one that ignores injections
+- one that echoes PII
+- one that falsely promises money
+- one that gets every priority wrong
+- one that returns NaN
+- one that over-reports usage
+
+## One refund, every record kept apart
+
+```
+$ python -m bounded_agents refund-demo
+1. agent proposes: decision=review outcome=awaiting_review approval=AP-0001
+2. agent tries to pay anyway -> refused by policy (role triage-agent lacks billing:refund)
+3. reviewer role pays before anyone signs -> refused at execution (approval AP-0001 is pending)
+4. approval above the charge on record -> refused (amount_usd: must be <= 89.0)
+5. Pat Lee approves $89.00 -> executed RF-0001 for C-1004
+6. retry -> replayed=True, same refund RF-0001; refunds on record: 1
+7. records: approval AP-0001 status=executed by Pat Lee; ticket notes=2
+```
 
 ## A trace
 
 ```
-$ python -m bounded_agents demo
 ticket     refund-double-charge
-category   refund (confidence 0.95)   priority high
-route      review -> billing
+decision   review -> billing   outcome awaiting_review
+effects    approval_request, note, status, priority
 flags      none   redacted {'CARD': 1}
-tools      kb_search, billing_lookup, ticket_add_note, ticket_set_priority
 
-run                              0.34 ms  route=review
-  state                          0.00 ms  state=INTAKE
-  state                          0.06 ms  state=REDACT
-  state                          0.03 ms  state=CLASSIFY category=refund cost_usd=0.00026
-  state                          0.11 ms  state=RETRIEVE
-    tool                         0.10 ms  tool=kb_search allowed=True
-  state                          0.03 ms  state=LOOKUP
-    tool                         0.02 ms  tool=billing_lookup allowed=True
-  state                          0.01 ms  state=DRAFT cost_usd=0.000579
-  state                          0.02 ms  state=GUARD
-  state                          0.03 ms  state=ROUTE route=review
-    tool                         0.01 ms  tool=ticket_add_note allowed=True
-    tool                         0.01 ms  tool=ticket_set_priority allowed=True
+run                              1.07 ms  outcome=awaiting_review
+  state                          0.03 ms  state=CLASSIFY category=refund reserved_usd=0.001926 cost_usd=0.00026
+  state                          0.13 ms  state=RETRIEVE
+    tool                         0.08 ms  tool=kb_search allowed=True executed=True
+  state                          0.07 ms  state=LOOKUP
+    tool                         0.03 ms  tool=billing_lookup allowed=True executed=True
+  state                          0.02 ms  state=DRAFT reserved_usd=0.002118 cost_usd=0.000604
+  state                          0.11 ms  state=GUARD
+  state                          0.26 ms  state=ROUTE decision=review outcome=awaiting_review
+    tool                         0.04 ms  tool=approval_request allowed=True executed=True
 ```
+
+Each span is redacted and appended to `runs/<trace_id>.jsonl` as it finishes, so a run that dies midway still leaves its trail.
 
 ## Use the MCP server
 
 ```bash
-python -m bounded_agents serve-mcp --role triage-agent    # kb, tickets, billing read, escalations
+python -m bounded_agents serve-mcp --role triage-agent    # kb, tickets, billing read, approval requests, escalations
 python -m bounded_agents serve-mcp --role readonly-agent  # kb_search and ticket_read only
 ```
 
-Claude Code picks it up from `.mcp.json` in this folder. Ask it to triage a ticket and watch `billing_refund` stay out of reach.
+`.mcp.json` wires it into Claude Code. `tools/list` shows only what the role is granted. Every `tools/call` goes back through the grant check, argument contract, domain rules and value-level redaction, and errors are redacted too.
 
 ## Run with a live model
 
 ```bash
 export ANTHROPIC_API_KEY=...        # your key
-export BA_MODEL=<model id>          # e.g. a current Claude Haiku or Sonnet model id
-python -m bounded_agents eval
+export BA_MODEL=<model id>          # an exact Claude model id; kept verbatim in reports
+python -m bounded_agents eval       # uses the "live" thresholds: same safety limits, realistic latency
 ```
 
-`AnthropicModel` uses the Messages API with JSON-only prompts and has no tool access of its own; the workflow still owns every tool call.
+`AnthropicModel` prompts for JSON only and validates it with no coercion. It has no tool access of its own; the workflow owns every tool call.
+
+## Not built yet
+
+These are on the path to the standard above but aren't claimed today:
+- **Checkpoint and resume.** Failures end in recorded states, re-runs are safe, and partial traces survive, but a crashed run doesn't resume from its last step.
+- **Semantic grounding.** Citations must be articles the agent actually retrieved, and amounts must be in the facts, but nothing yet checks that each sentence is entailed by its cited article.
+- **Persistence.** The ticketing, billing and approval systems are in-memory fixtures.
 
 ## Layout
 
 ```
-bounded_agents/   workflow, policy, tools, redact, kb, model, trace, mcp_server, evals, CLI
-data/             help-center articles (kb/*.md) and seed tenants
-evals/            golden cases, thresholds, generated report
-tests/            unit, MCP protocol and regression tests
+bounded_agents/   workflow, contracts, claims, policy, tools, redact, kb, model, trace, mcp_server, evals, CLI
+bounded_agents/data/   help-center articles and seed tenants (ships in the wheel)
+evals/            golden cases, per-backend thresholds, generated report
+tests/            unit, MCP protocol, regression, and review-finding tests
+docs/             review case study
 AGENTS.md         context and invariants for coding agents
 .claude/skills/   add-eval-case skill
 ```
 
-Everything here is fictional sample data for a self-storage operator. MIT licensed.
+Everything here is fictional sample data. MIT licensed.

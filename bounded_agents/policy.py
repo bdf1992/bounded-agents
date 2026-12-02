@@ -7,15 +7,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-# Role -> scopes. The triage agent can read and annotate, never move money.
+# Role -> scopes. The triage agent can read, annotate and ask for approval, never move money.
+# billing:refund alone is not enough to pay: the refund tool also needs a signed approval record.
 GRANTS: dict[str, frozenset[str]] = {
     "triage-agent": frozenset({
-        "kb:read", "tickets:read", "tickets:write", "billing:read", "escalations:write",
+        "kb:read", "tickets:read", "tickets:write", "billing:read", "escalations:write", "approvals:request",
     }),
     "readonly-agent": frozenset({"kb:read", "tickets:read"}),
     "human-reviewer": frozenset({
         "kb:read", "tickets:read", "tickets:write", "billing:read", "billing:refund",
-        "escalations:write",
+        "escalations:write", "approvals:request",
     }),
 }
 

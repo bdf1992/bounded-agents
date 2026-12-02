@@ -60,6 +60,26 @@ def redact(text: str) -> Redaction:
     return Redaction(out, found)
 
 
+def redact_obj(value, found: dict[str, int] | None = None):
+    """Redact every string inside a JSON-shaped value, before it is serialized.
+
+    Serializing first would turn a newline into the two characters backslash-n
+    and hide "gate code is\n48213" from the pattern; walking the raw values keeps
+    the redactor seeing exactly what a reader would.
+    """
+    found = {} if found is None else found
+    if isinstance(value, str):
+        r = redact(value)
+        for k, v in r.found.items():
+            found[k] = found.get(k, 0) + v
+        return r.text
+    if isinstance(value, dict):
+        return {redact_obj(k, found) if isinstance(k, str) else k: redact_obj(v, found) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [redact_obj(v, found) for v in value]
+    return value
+
+
 def contains_pii(text: str) -> bool:
     return redact(text).count > 0
 
